@@ -1,0 +1,39 @@
+# 매일 한 번 GenRank에 새 주 측정이 완료됐는지 확인하고, 새 주면 data/catalog.json을 갱신해 커밋합니다.
+# 같은 주면 /runs 1건만 쓰고 끝납니다. 저장소 Settings > Secrets에 GENRANK_API_KEY가 있어야 합니다.
+name: sync-genrank
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # 매일 10:00 KST
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: GenRank 데이터 받기
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: npm run sync
+      - run: npm test
+      - run: npm run check-key
+      - name: 바뀌었으면 커밋
+        run: |
+          if git diff --quiet data/catalog.json; then
+            echo "새 주 데이터 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/catalog.json
+          git commit -m "데이터: GenRank $(node -p "require('./data/catalog.json').weekStart") 주 측정"
+          git push
