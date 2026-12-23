@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import catalog from '../data/catalog.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
-import { addOwned, checkPurchase, customItem, overlaps, recheck, searchProducts, topProducts } from '../lib/check';
+import { addOwned, checkPurchase, customItem, overlaps, recheck, sameLine, searchProducts, topProducts } from '../lib/check';
 import { CATEGORY_IDS } from '../lib/config';
 import { decodeShare, encodeShare } from '../lib/share';
 import type { Catalog, Category, QuoteFile, SavedItem } from '../lib/types';
@@ -35,10 +35,23 @@ is(run('A', [own('W')]), 'use', 'weak'); // 가진 제품은 AI 1곳만 꼽음
 assert.equal(run('A', [own('W')]).evidence!.both, 0); // 함께 꼽은 AI가 없으면 그대로 0
 is(run('A', [own('W'), own('B')]), 'use', 'covered'); // 근거가 센 쪽이 우선
 is(run('A', [own('C')]), 'buy', 'different');
-is(run('W', [own('A')]), 'use', 'thin'); // AI 1곳만 꼽음
-is(run('N', [own('A')]), 'use', 'thin');
+is(run('W', [own('A')]), 'use', 'weak'); // 살 제품과 가진 제품을 바꿔도 같은 답
+assert.deepEqual([run('W', [own('A')]).evidence!.candidate, run('W', [own('A')]).evidence!.own], [1, 4]);
+is(run('W', [own('C')]), 'unsure', 'thin'); // AI 1곳만 꼽음: 겹친다고도 아니라고도 하지 않음
+assert.equal(run('W', [own('C')]).evidence!.slug, 'q1'); // 그래도 어디에 나왔는지는 알림
+is(run('N', [own('A')]), 'unsure', 'thin');
+is(run('C', [own('W')]), 'unsure', 'faint'); // 가진 제품의 쓰임을 모르면 다르다고 하지 않음
+is(run('C', [own('A'), own('W')]), 'unsure', 'faint'); // 하나라도 모르면 마찬가지
+assert.equal(run('A', [own('C')]).ownEvidence!.slug, 'q2');
+
+// 이름이 거의 같으면 질문이 달라도 사라고 하지 않음
+assert.ok(sameLine('닥터지 레드 블레미쉬 클리어 수딩 크림', '닥터지 레드 블레미쉬 클리어 수딩 크림 EX'));
+assert.ok(sameLine('나드 약산성 버블', '부케가르니 나드 약산성 버블 클렌징폼'));
+assert.ok(sameLine('비플레인 녹두 클렌징폼', '비플레인 녹두 약산성 클렌징폼'));
+assert.ok(!sameLine('라운드랩 1025 독도 토너', '라운드랩 자작나무 수분 토너'));
+assert.ok(!sameLine('헤라 블랙 쿠션', '클리오 킬 커버 쿠션'));
 assert.ok(run('N', []).caution); // 살 근거가 적으면 사도 된다고 할 때도 알림
-is(run('A', [own('custom:serum')]), 'use', 'unknown');
+is(run('A', [own('custom:serum')]), 'unsure', 'unknown');
 is(run('A', [own('C'), own('B')]), 'use', 'covered'); // 여러 개면 겹치는 것이 우선
 
 // 권장 사용 기간이 지난 제품은 가진 것으로 세지 않음
@@ -104,6 +117,10 @@ for (const cat of CATEGORY_IDS) {
         if (r.evidence) assert.ok(c.questions[r.evidence.slug]);
         n++;
       }
+}
+for (const [a, b] of [['닥터지 레드 블레미쉬 클리어 수딩 크림', '닥터지 레드 블레미쉬 클리어 수딩 크림 EX'], ['비플레인 녹두 약산성 클렌징폼', '비플레인 녹두 클렌징폼']]) {
+  const [x, o] = [a, b].map((t) => Object.values(c.products).find((p) => p.name === t));
+  if (x && o) for (const [p, q] of [[x, o], [o, x]]) assert.equal(checkPurchase(c, { productId: p.id, name: p.name, category: p.category }, [{ productId: q.id, name: q.name, category: q.category, status: 'own', savedAt: '' }], null).reason, 'twin');
 }
 const name = topProducts(c, 'cream', 1)[0].name;
 assert.equal(searchProducts(c, name)[0]?.name, name);

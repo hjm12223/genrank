@@ -50,7 +50,11 @@ async function api<T>(path: string, params: Record<string, string>): Promise<T> 
     const wait = lastCall + GAP_MS - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${KEY}` } });
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(60_000) }).catch((e: unknown) => {
+      console.warn(`  연결 실패, 다시 시도합니다: ${e instanceof Error ? e.message : e}`);
+      return null;
+    });
+    if (!res) continue;
     const q = res.headers.get('X-Quota-Remaining');
     if (q != null) quotaLeft = Number(q);
     if (res.status === 429 || res.status === 503) {

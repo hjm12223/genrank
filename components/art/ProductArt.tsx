@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Cutout, cutoutRatio } from '../landing/Cutout';
 import type { Category } from '@/lib/types';
 
 /**
@@ -86,7 +87,25 @@ const PARTS: Record<Category, Shape[]> = {
   ],
 };
 
-export function ProductArt({
+type ArtProps = { category: Category; id?: string; size?: number; ghost?: boolean; className?: string };
+
+/** 같은 종류 안에서 제품을 구분하는 색조. 실제 용기 색이 아닙니다. */
+const HUES = [0, -9, -18];
+
+/** 제품 그림. 알아볼 만한 크기면 사진을, 아주 작거나 빈 칸이면 선으로 그린 그림을 씁니다. */
+export function ProductArt(props: ArtProps) {
+  const { category, id = '', size = 56, ghost, className } = props;
+  if (ghost || size < 26) return <DrawnArt {...props} />;
+  const h = Math.round(size * 1.8);
+  const w = Math.round(Math.min(h * cutoutRatio(category), size * 1.5));
+  return (
+    <span className={className} aria-hidden style={{ display: 'block', width: w, filter: `hue-rotate(${HUES[hash(id) % 3]}deg)` }}>
+      <Cutout category={category} sizes={`${w * 3}px`} />
+    </span>
+  );
+}
+
+function DrawnArt({
   category,
   id,
   size = 56,
@@ -107,15 +126,15 @@ export function ProductArt({
     // 빈 칸: 점선 대신 반투명 유리 실루엣
     const fill = overlay ?? (ghost ? 'currentColor' : fills[s.role]);
     const ghostPart = ghost && !overlay;
+    const key = `${overlay ? 'o' : 'f'}${i}`;
     const common = {
-      key: `${overlay ? 'o' : 'f'}${i}`,
       fill,
       fillOpacity: ghostPart ? (s.role === 'label' ? 0 : 0.2) : undefined,
       stroke: ghostPart ? 'currentColor' : undefined,
       strokeOpacity: ghostPart ? 0.6 : undefined,
       strokeWidth: ghostPart ? 1.2 : undefined,
     };
-    return s.d ? <path {...common} d={s.d} /> : <rect {...common} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.r ?? 0} />;
+    return s.d ? <path key={key} {...common} d={s.d} /> : <rect key={key} {...common} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.r ?? 0} />;
   };
 
   return (

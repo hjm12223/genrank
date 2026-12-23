@@ -1,12 +1,12 @@
 'use client';
 /**
  * 랜딩의 움직이는 부분만 모은 클라이언트 컴포넌트입니다. 나머지는 서버에서 그립니다.
- * 움직임마다 이유가 있습니다: 제목은 읽는 순서, 쓰는 법은 지금 보는 단계.
+ * 움직임마다 이유가 있습니다: 제목은 읽는 순서, 쓰는 법은 지금 보는 단계, 겹침 장면(./Overlap.tsx)은 실제 비율.
  * '동작 줄이기'를 켠 사용자에게는 모두 멈춘 상태로 보입니다(MotionConfig reducedMotion="user").
  */
 import Image from 'next/image';
 import { MotionConfig, motion, useInView } from 'motion/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hero3D from './Hero3D';
 import type { SavedItem } from '@/lib/types';
 
@@ -14,6 +14,53 @@ const ease = [0.16, 1, 0.3, 1] as const;
 
 export function LandingMotion({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+}
+
+/**
+ * 화면에 처음 들어온 때를 알려 줍니다.
+ * 'idle'은 완성된 모습입니다. 서버에서 그린 HTML, 이미 보이는 자리, '동작 줄이기'에서는 계속 idle이라 내용이 숨지 않습니다.
+ */
+export type Phase = 'idle' | 'wait' | 'seen';
+export function useSeen<T extends Element>(amount = 0.4): [RefObject<T | null>, Phase] {
+  const ref = useRef<T>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    setPhase('wait');
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        setPhase('seen');
+        io.disconnect();
+      },
+      { threshold: amount },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [amount]);
+  return [ref, phase];
+}
+
+/** 안쪽 CSS가 data-seen을 보고 움직입니다 (예: AI 수 막대가 하나씩 켜짐). */
+export function Seen({ children, className }: { children: ReactNode; className?: string }) {
+  const [ref, phase] = useSeen<HTMLDivElement>();
+  return (
+    <div ref={ref} className={className} data-seen={phase}>
+      {children}
+    </div>
+  );
+}
+
+/** 구역 제목. 히어로 제목처럼 가림막 아래에서 올라옵니다. */
+export function Headline({ children, id, className }: { children: ReactNode; id?: string; className?: string }) {
+  const [ref, phase] = useSeen<HTMLHeadingElement>(0.6);
+  return (
+    <h2 id={id} ref={ref} className={`l-headline ${className ?? ''}`} data-seen={phase}>
+      <span>{children}</span>
+    </h2>
+  );
 }
 
 /** 화면에 들어올 때 아래에서 떠오릅니다. */
@@ -60,7 +107,7 @@ export function VanityVisual({ saved, chips }: { saved: SavedItem[]; chips: stri
         src="/landing/hero.webp"
         alt="벽 앞의 화장대. 거울 조명이 켜져 있고 유리 선반과 트레이에 화장품이 놓여 있어요."
         width={1200}
-        height={1440}
+        height={1200}
         sizes="(max-width: 767px) 92vw, 50vw"
       />
       <Hero3D saved={saved} chips={chips} />
@@ -70,7 +117,7 @@ export function VanityVisual({ saved, chips }: { saved: SavedItem[]; chips: stri
 
 export type Step = { img: string; alt: string; title: string; body: string; extra?: ReactNode };
 
-/** 넓은 화면: 왼쪽 그림이 고정되고, 오른쪽 글을 읽는 단계에 맞춰 그림이 바뀝니다. 휴대폰: 단계마다 그림이 위에 붙습니다. */
+/** 넓은 화면: 왼쪽 그림이 고정되고, 오른쪽 글을 읽는 단계에 맞춰 다음 그림이 아래에서 덮고 올라옵니다. 휴대폰: 단계마다 그림이 위에 붙습니다. */
 export function StepsScroller({ steps }: { steps: Step[] }) {
   const [active, setActive] = useState(0);
   return (
@@ -81,10 +128,10 @@ export function StepsScroller({ steps }: { steps: Step[] }) {
             key={s.img}
             className="l-steps-img"
             initial={false}
-            animate={{ opacity: active === i ? 1 : 0, scale: active === i ? 1 : 1.04 }}
-            transition={{ duration: 0.6, ease }}
+            animate={{ clipPath: i <= active ? 'inset(0% 0% 0% 0%)' : 'inset(100% 0% 0% 0%)', scale: i < active ? 1.06 : 1 }}
+            transition={{ duration: 0.8, ease }}
           >
-            <Image src={s.img} alt="" width={1000} height={1000} sizes="40vw" />
+            <Image src={s.img} alt="" width={1000} height={800} sizes="40vw" />
           </motion.div>
         ))}
         <ol className="l-steps-dots">
@@ -104,14 +151,15 @@ export function StepsScroller({ steps }: { steps: Step[] }) {
 
 function StepBlock({ step, onActive }: { step: Step; onActive: () => void }) {
   const ref = useRef<HTMLElement>(null);
-  const inView = useInView(ref, { amount: 0.6 });
+  // 화면 가운데 선에 걸친 단계 하나만 고릅니다 (세 단계가 한 화면에 다 보여도 차례대로 바뀝니다)
+  const inView = useInView(ref, { margin: '-50% 0px -50% 0px' });
   useEffect(() => {
     if (inView) onActive();
   }, [inView, onActive]);
   return (
     <article ref={ref} className={`l-step${inView ? ' on' : ''}`}>
       <div className="l-step-img-m">
-        <Image src={step.img} alt={step.alt} width={1000} height={1000} sizes="92vw" />
+        <Image src={step.img} alt={step.alt} width={1000} height={800} sizes="92vw" />
       </div>
       <h3>{step.title}</h3>
       <p>{step.body}</p>

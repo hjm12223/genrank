@@ -4,6 +4,7 @@ import rawCatalog from '@/data/catalog.json';
 import { ALL_QUESTION_SLUGS, MIN_AI, categoryLabel, questionCategory } from '@/lib/config';
 import { genrankCategoryUrl, genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { shortQ } from '@/lib/recommend';
+import { SITE, jsonLd } from '@/lib/site';
 import type { Catalog } from '@/lib/types';
 import { readQuotes } from '@/lib/quotes.server';
 import { QuoteList, aiName } from '@/components/Quotes';
@@ -44,6 +45,17 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
           내 화장대
         </a>
       </header>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          '@type': 'ItemList',
+          name: q.text,
+          url: `${SITE}/q/${slug}`,
+          itemListElement: items
+            .filter((i) => i.aiCount >= MIN_AI)
+            .map((i, n) => ({ '@type': 'ListItem', position: n + 1, name: catalog.products[i.productId]?.name, url: genrankEntityUrl(catalog.products[i.productId]?.slug) })),
+        })}
+      />
       <main className="qmain">
         <p className="crumbs">
           <a href="/">내 화장대</a> / <a href={`/c/${category}`}>{label}</a>
@@ -51,7 +63,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
         <h1>‘{q.text}’</h1>
         <p className="lead">
           이 질문을 AI {aiTotal}곳에 물었을 때 꼽힌 제품이에요. 여러 AI가 함께 꼽을수록 위에 놓았어요.{' '}
-          <span className="week">{weekText}</span>
+          <span className="week">출처: GenRank.com, {weekText}</span>
         </p>
         {isStale() && <p className="warn">이 데이터는 {catalog.weekStart} 주 측정이에요. 새 주 데이터로 아직 갱신되지 않았어요.</p>}
         {items.length ? (

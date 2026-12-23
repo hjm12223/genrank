@@ -3,22 +3,25 @@
  * 근거는 GenRank의 이번 주 질문 답변뿐입니다. "가진 제품과 살 제품이 같은 질문의 답인가"를 봅니다.
  * 성분이나 사용감을 비교하는 것이 아니므로, 화면 문장도 그렇게 말하지 않습니다.
  */
-import { CATEGORIES, MIN_AI, categoryLabel } from './config';
+import { CATEGORIES, MIN_AI, VALUE_SLUGS, categoryLabel } from './config';
 import { fitQuestion, shortQ } from './recommend';
 import { dateText, usage } from './usage';
 import type { Catalog, Category, CheckLog, Profile, SavedItem } from './types';
 
 export type Candidate = { productId: string; name: string; category: Category };
-export type Verdict = 'use' | 'buy';
+/** use: 있는 것부터 쓰기, buy: 사도 돼요, unsure: 견줄 근거가 모자라 답하지 않음 */
+export type Verdict = 'use' | 'buy' | 'unsure';
 export type CheckReason =
   | 'self' // 살 제품을 이미 가지고 있음
+  | 'twin' // 가진 제품과 이름이 거의 같음 (같은 제품이거나 같은 라인)
   | 'empty' // 이 종류를 하나도 가지고 있지 않음
   | 'thin' // 살 제품을 AI 2곳 이상이 함께 꼽은 질문이 없음
   | 'covered' // 같은 질문에서 두 제품 모두 AI 2곳 이상이 꼽음
-  | 'weak' // 같은 질문이지만 가진 제품은 AI 1곳만 꼽음
+  | 'weak' // 같은 질문이지만 둘 중 하나는 AI 1곳만 꼽음
   | 'expired' // 가진 제품의 권장 사용 기간이 모두 지남
   | 'unknown' // 가진 제품이 이번 주 AI 답에 없어 비교할 수 없음
-  | 'different'; // 가진 제품과 다른 질문의 답
+  | 'faint' // 가진 제품이 무엇에 꼽히는지 알 수 없어 쓰임을 견줄 수 없음
+  | 'different'; // 두 제품이 서로 다른 쓰임의 질문에서 꼽힘
 
 export type CheckResult = {
   verdict: Verdict;
@@ -29,6 +32,8 @@ export type CheckResult = {
   own?: SavedItem;
   /** 판단에 쓴 질문과 두 제품을 꼽은 AI 수 */
   evidence?: { slug: string; text: string; aiTotal: number; candidate: number; own: number | null; /** 두 제품을 모두 꼽은 AI 수. 견줄 수 없으면 null */ both: number | null };
+  /** 쓰임이 다를 때: 가진 제품이 꼽힌 질문 */
+  ownEvidence?: { slug: string; text: string; aiTotal: number; aiCount: number };
   /** 가진 제품의 남은 사용 기간에 맞춘 안내 */
   timing?: string;
   /** 판단은 그대로지만 함께 알아야 할 것 */
@@ -49,6 +54,29 @@ export function addOwned(saved: SavedItem[], x: Candidate): SavedItem[] {
     ...saved.filter((s) => s.productId !== item.productId),
   ];
 }
+
+/** 이름에서 버전, 용량처럼 제품을 가르지 않는 낱말 */
+const NOISE = /^(ex|new|뉴|리뉴얼|기획|세트|대용량|\d+(ml|g|매|호)|spf\d*\+?|pa\+*)$/;
+const nameWords = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[()\-–—_,/·&]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !NOISE.test(w));
+
+/**
+ * 이름이 거의 같은 제품인지. 짧은 쪽의 낱말이 긴 쪽에 모두 들어 있으면 같은 제품이거나 같은 라인으로 봅니다.
+ * GenRank 목록에는 같은 제품이 두 이름으로 올라 있기도 해서, 질문을 견주기 전에 먼저 봅니다.
+ */
+export function sameLine(a: string, b: string) {
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
+  const all = long.join('');
+  return short.length >= 2 && short.join('').length >= 5 && short.every((w) => all.includes(w));
+}
+
+/** 가성비를 묻는 질문은 쓰임이 아니라 가격을 묻습니다. '쓰임이 다르다'의 근거로 쓰지 않습니다. */
+const PRICE_SLUGS = new Set(Object.values(VALUE_SLUGS).filter((s) => s !== null));
 
 type Hit = { slug: string; text: string; aiCount: number; aiTotal: number; by: number[] };
 
@@ -77,14 +105,15 @@ export function checkPurchase(catalog: Catalog, x: Candidate, saved: SavedItem[]
       caution: u.guessed ? '용기 표시를 고르지 않아 참고값으로 계산했어요. 용기에 적힌 기간을 먼저 확인하세요.' : r.caution,
     };
   }
-  const u = r.verdict === 'use' && r.own ? usage(r.own, today) : null;
+  const u = r.verdict !== 'buy' && r.own ? usage(r.own, today) : null;
   return u ? { ...r, timing: u.state === 'soon' ? `${dateText(u.until)}까지 쓰고, 그때 사세요.` : `가진 제품은 ${dateText(u.until)}까지 쓸 수 있어요.` } : r;
 }
 
 function judge(catalog: Catalog, x: Candidate, saved: SavedItem[], profile: Profile | null): CheckResult {
   const label = categoryLabel(x.category);
   const owned = saved.filter((s) => s.status === 'own' && s.category === x.category);
-  const strong = hits(catalog, x.productId).filter((h) => h.aiCount >= MIN_AI);
+  const all = hits(catalog, x.productId);
+  const strong = all.filter((h) => h.aiCount >= MIN_AI);
   const fitSlug = profile ? fitQuestion(x.category, profile).slug : null;
   const notMine =
     fitSlug && strong.length && !strong.some((h) => h.slug === fitSlug)
@@ -97,6 +126,18 @@ function judge(catalog: Catalog, x: Candidate, saved: SavedItem[], profile: Prof
   if (same)
     return { verdict: 'use', reason: 'self', own: same, title: '있는 것부터 쓰기', body: '이미 화장대에 있는 제품이에요. 다 쓴 다음에 다시 사도 늦지 않아요.', evidence: alone(strong[0]) };
 
+  const twin = isCustom(x.productId) ? undefined : owned.find((o) => !isCustom(o.productId) && sameLine(o.name, x.name));
+  if (twin)
+    return {
+      verdict: 'use',
+      reason: 'twin',
+      own: twin,
+      title: '있는 것부터 쓰기',
+      body: `가진 ‘${twin.name}’ 제품과 이름이 거의 같아요. 같은 제품이거나 같은 라인의 다른 버전일 수 있어요.`,
+      evidence: alone(strong[0]),
+      caution: '이름만 보고 판단했어요. 용기에 적힌 이름과 용도를 한 번 견줘 보세요.',
+    };
+
   if (!owned.length)
     return {
       verdict: 'buy',
@@ -107,26 +148,36 @@ function judge(catalog: Catalog, x: Candidate, saved: SavedItem[], profile: Prof
       caution: strong.length ? notMine : '다만 이번 주 답에서 이 제품을 AI 2곳 이상이 함께 꼽은 질문은 없었어요.',
     };
 
-  if (!strong.length)
+  const thin = (): CheckResult => {
+    // AI 1곳뿐이어도 어떤 질문에 나왔는지는 알려 줍니다
+    const seen = all[0];
     return {
-      verdict: 'use',
+      verdict: 'unsure',
       reason: 'thin',
       own: owned[0],
-      title: '있는 것부터 쓰기',
-      body: `${label} 종류를 이미 가지고 있고, 이번 주 답에서 이 제품을 AI 2곳 이상이 함께 꼽은 질문이 없었어요. 새로 살 근거가 아직 적어요.`,
+      title: '아직 비교할 수 없어요',
+      body: isCustom(x.productId)
+        ? `어떤 제품인지 몰라서 가진 ${label} 제품과 쓰임을 견주지 못했어요.`
+        : seen
+          ? `이 제품은 ‘${seen.text}’ 질문에서 AI 1곳만 꼽았어요. 가진 ${label} 제품과 쓰임이 겹치는지 말하기에는 근거가 모자라요.`
+          : `이 제품은 분야 순위에는 있지만 이번 주에 모은 AI 답에는 없었어요. 가진 ${label} 제품과 쓰임을 견줄 근거가 없어요.`,
+      evidence: alone(seen),
+      caution: `급하지 않다면 가진 ${label} 제품을 먼저 쓰는 쪽이 안전해요.`,
     };
+  };
 
-  let best: { own: SavedItem; h: Hit; n: number; both: number } | null = null;
+  let best: { own: SavedItem; h: Hit; /** 둘 중 적은 쪽 */ n: number; ownN: number; both: number } | null = null;
   const unknown: SavedItem[] = [];
   for (const o of owned) {
     const mine = hits(catalog, o.productId);
     if (!mine.length) unknown.push(o);
-    for (const h of strong) {
+    for (const h of all) {
       const m = mine.find((y) => y.slug === h.slug);
-      if (!m) continue;
-      const n = m.aiCount;
+      // 둘 다 AI 1곳뿐이면 우연히 함께 나왔을 수 있어 근거로 쓰지 않습니다
+      if (!m || Math.max(m.aiCount, h.aiCount) < MIN_AI) continue;
+      const n = Math.min(m.aiCount, h.aiCount);
       const both = m.by.filter((i) => h.by.includes(i)).length;
-      if (!best || n > best.n || (n === best.n && (both > best.both || (both === best.both && h.aiCount > best.h.aiCount)))) best = { own: o, h, n, both };
+      if (!best || n > best.n || (n === best.n && (both > best.both || (both === best.both && h.aiCount > best.h.aiCount)))) best = { own: o, h, n, ownN: m.aiCount, both };
     }
   }
   if (best)
@@ -137,30 +188,52 @@ function judge(catalog: Catalog, x: Candidate, saved: SavedItem[], profile: Prof
       title: '있는 것부터 쓰기',
       body:
         best.n >= MIN_AI
-          ? `두 제품은 같은 질문의 답이에요. ‘${best.h.text}’ 질문에서 둘 다 AI 2곳 이상이 꼽았어요.`
-          : `두 제품은 같은 질문의 답이에요. 다만 ‘${best.h.text}’ 질문에서 가진 제품을 꼽은 AI는 1곳이라, 겹친다는 근거는 약해요.`,
-      evidence: { slug: best.h.slug, text: best.h.text, aiTotal: best.h.aiTotal, candidate: best.h.aiCount, own: best.n, both: best.both },
+          ? `AI에게 ‘${best.h.text}’ 질문을 하면 두 제품이 함께 나와요. 둘 다 AI 2곳 이상이 꼽아서 쓰임이 겹친다고 봐요.`
+          : `AI에게 ‘${best.h.text}’ 질문을 하면 두 제품이 함께 나와요. 다만 ${best.ownN < MIN_AI ? '가진' : '살'} 제품을 꼽은 AI는 1곳이라, 겹친다는 근거는 약해요.`,
+      evidence: { slug: best.h.slug, text: best.h.text, aiTotal: best.h.aiTotal, candidate: best.h.aiCount, own: best.ownN, both: best.both },
       caution: best.n >= MIN_AI ? undefined : '가진 것과 쓰임이 다르다고 느낀다면 사도 괜찮아요.',
     };
 
+  if (!strong.length) return thin();
+
   if (unknown.length)
     return {
-      verdict: 'use',
+      verdict: 'unsure',
       reason: 'unknown',
       own: unknown[0],
-      title: '있는 것부터 쓰기',
+      title: '아직 비교할 수 없어요',
       body: `${label} 종류를 이미 가지고 있어요. 가진 제품이 이번 주 AI 답에 없어서 쓰임까지는 비교하지 못했어요.`,
       evidence: alone(strong[0]),
       caution: `이 제품은 ‘${strong[0].text}’ 질문의 답이에요. 가진 것과 쓰임이 다르다면 사도 괜찮아요.`,
     };
 
-  const h = strong.find((s) => s.slug === fitSlug) ?? strong[0];
+  // 쓰임이 다르다고 말하려면, 두 제품이 저마다 어떤 쓰임으로 꼽혔는지 모두 알아야 합니다
+  const uses = strong.filter((s) => !PRICE_SLUGS.has(s.slug));
+  const h = uses.find((s) => s.slug === fitSlug) ?? uses[0];
+  const mineAt = owned.map((o) => ({ o, at: hits(catalog, o.productId).find((s) => s.aiCount >= MIN_AI && !PRICE_SLUGS.has(s.slug)) }));
+  const blind = mineAt.find((m) => !m.at);
+  if (!h || blind) {
+    const own = blind?.o ?? owned[0];
+    return {
+      verdict: 'unsure',
+      reason: 'faint',
+      own,
+      title: '아직 비교할 수 없어요',
+      body: h
+        ? `이 제품은 ‘${h.text}’ 질문에서 꼽혔지만, 가진 제품은 어떤 쓰임으로 꼽히는지 알 만큼 AI 답이 모이지 않았어요.`
+        : `이 제품은 가격을 묻는 질문에서만 꼽혀서, 가진 제품과 쓰임이 다른지 알 수 없어요.`,
+      evidence: alone(h ?? strong[0]),
+      caution: '용기에 적힌 용도가 가진 것과 다르다면 사도 괜찮아요.',
+    };
+  }
+  const { o: mine, at } = mineAt[0];
   return {
     verdict: 'buy',
     reason: 'different',
-    own: owned[0],
+    own: mine,
     title: '사도 돼요',
-    body: `같은 ${label} 종류지만 다른 질문의 답이에요. 이 제품은 ‘${h.text}’ 질문에서 꼽혔고, 가진 제품은 이 질문에서 AI 2곳 이상에게 꼽히지 않았어요.`,
+    body: `같은 ${label} 종류지만 쓰임이 달라요. 살 제품은 ‘${h.text}’, 가진 제품은 ‘${at!.text}’ 질문의 답이에요.`,
+    ownEvidence: { slug: at!.slug, text: at!.text, aiTotal: at!.aiTotal, aiCount: at!.aiCount },
     evidence: { slug: h.slug, text: h.text, aiTotal: h.aiTotal, candidate: h.aiCount, own: 0, both: null },
     caution: notMine,
   };

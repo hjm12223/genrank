@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import {
   ArrowSquareOut,
   BagSimple,
+  CaretLeft,
+  CaretRight,
   CheckCircle,
   PencilSimple,
   ShoppingBagOpen,
@@ -33,6 +35,8 @@ import { ProductArt, productTone } from './art/ProductArt';
 import { Compare, Routine, SharedVanity } from './Features';
 import { Checker } from './Checker';
 import { Opened } from './Opened';
+import { ProductDetail } from './ProductDetail';
+import { shelfItems, type ShelfItem } from '@/lib/detail';
 import { checkPurchase, isCustom, type Candidate } from '@/lib/check';
 import { todayLocal, usage, usageText } from '@/lib/usage';
 import { decodeShare, encodeShare, type Shared } from '@/lib/share';
@@ -55,7 +59,7 @@ class StageBoundary extends Component<{ onError: () => void; children: ReactNode
 }
 
 const catalog = rawCatalog as Catalog;
-type View = 'check' | 'rec' | 'saved' | 'profile' | 'routine' | 'compare' | 'shared';
+type View = 'detail' | 'check' | 'rec' | 'saved' | 'profile' | 'routine' | 'compare' | 'shared';
 
 const MOBILE = '(max-width: 767px)';
 const Vanity3D = dynamic(() => import('./Vanity3D'), { ssr: false, loading: () => <div className="stage-loading" aria-hidden /> });
@@ -116,6 +120,9 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     return () => m.removeEventListener('change', sync);
   }, []);
   const [checking, setChecking] = useState<Candidate | null>(null);
+  /** 확대해서 보는 제품. trayId는 화장대 위에 놓인 것을 눌렀을 때 */
+  const detailFrom = useRef<'rec' | 'check'>('check');
+  const [detail, setDetail] = useState<(ShelfItem & { trayId?: string }) | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [shared, setShared] = useState<Shared | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -132,6 +139,9 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     m.addEventListener('change', sync);
     return () => m.removeEventListener('change', sync);
   }, []);
+  /** 휴대폰에서 상세를 열면 위쪽 절반에 확대한 제품이 보이게 창을 낮춥니다 */
+  const peek = view === 'detail' && !!detail && (!mobile || sheetOpen);
+  const focus = useMemo(() => (peek && detail ? { category: detail.category, trayId: detail.trayId } : null), [peek, detail]);
   /** 휴대폰에서 아래 창이 열리면 뒤 화면은 누르거나 읽을 수 없게(inert) 하고 스크롤을 잠급니다. */
   const modal = mobile && sheetOpen;
   useEffect(() => {
@@ -182,17 +192,36 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     setChecking(null);
     open('check', el);
   };
+  const openDetail = (item: ShelfItem & { trayId?: string }, trigger?: HTMLElement | null) => {
+    if (view !== 'detail') detailFrom.current = view === 'rec' && (sheetOpen || !isMobile()) ? 'rec' : 'check';
+    setDetail(item);
+    setCategory(item.category);
+    if (isMobile()) document.querySelector('.stage')?.scrollIntoView({ block: 'start' });
+    open('detail', trigger);
+  };
+  const leaveDetail = () => {
+    // 추천 목록에서 열었으면 그 목록으로 돌아갑니다
+    const back = detailFrom.current;
+    if (isMobile() && back !== 'rec') return closeSheet();
+    setView(back);
+    requestAnimationFrame(() => (returnFocus.current?.isConnected ? returnFocus.current : headingRef.current)?.focus({ preventScroll: true }));
+  };
   const closeSheet = () => {
     setSheetOpen(false);
-    (returnFocus.current ?? document.querySelector<HTMLElement>('.shelf-item'))?.focus();
+    (returnFocus.current?.isConnected ? returnFocus.current : document.querySelector<HTMLElement>('.shelf-item, .drawer'))?.focus();
   };
 
   useEffect(() => {
     if (!sheetOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isMobile() && closeSheet();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isMobile()) closeSheet();
+      else if (view === 'detail') leaveDetail();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheetOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen, view]);
 
   /** 화장대를 쓰기 시작하면 거울 조명이 켜집니다 */
   const lit = !!profile || saved.length > 0;
@@ -202,6 +231,16 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     for (const s of saved) if (!m.has(s.category)) m.set(s.category, s);
     return m;
   }, [saved]);
+
+  const onShelf = useMemo(() => shelfItems(catalog, saved), [saved]);
+  /** 확대한 채로 옆 칸 제품으로 넘어갑니다 */
+  const stepDetail = (dir: 1 | -1) => {
+    const order = SHELF_ROWS.flat();
+    const next = onShelf[order[(order.indexOf(detail!.category) + dir + order.length) % order.length]];
+    if (!next) return;
+    setDetail(next);
+    setCategory(next.category);
+  };
 
   const addItems = (items: SavedItem[]) =>
     setSaved((prev) => {
@@ -218,8 +257,13 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     const url = `${window.location.origin}/vanity#share=${encodeShare(profile, saved)}`;
     try {
       if (navigator.share && isMobile()) {
-        await navigator.share({ title: '내 화장대', text: '내 화장대에 담은 화장품이에요', url });
-        return;
+        try {
+          await navigator.share({ title: '내 화장대', text: '내 화장대에 담은 화장품이에요', url });
+          return;
+        } catch (e) {
+          if ((e as Error)?.name === 'AbortError') return;
+          // 공유 창을 열 수 없으면 아래에서 링크를 복사합니다
+        }
       }
       await navigator.clipboard.writeText(url);
       setToast('공유 링크를 복사했어요. 받은 사람은 내 화장대를 보고 제품을 담을 수 있어요.');
@@ -250,7 +294,9 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
             <a href="/" className="brand">
               내 화장대
             </a>
-            <p className="tagline">AI {AI_COUNT}곳의 답으로, 사기 전에 가진 것부터 확인하는 화장대</p>
+            <h1 className="tagline">
+              {initialCategory ? `${categoryLabel(initialCategory)} 사기 전에, 가진 것과 겹치는지 AI ${AI_COUNT}곳의 답으로 확인하기` : `AI ${AI_COUNT}곳의 답으로, 사기 전에 가진 것부터 확인하는 화장대`}
+            </h1>
           </div>
           <div className="top-actions">
           <button
@@ -285,22 +331,28 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
         <main className="layout">
           {three ? (
             <section className="scene scene3d" aria-label="내 화장대" inert={modal || undefined}>
-              <div className="stage">
+              <div className={`stage ${focus ? 'focused' : ''}`}>
                 <StageBoundary onError={() => fallback2D('3D 화장대를 불러오지 못해 간단한 화장대로 보여 드려요. 기능은 똑같이 쓸 수 있어요.')}>
                 <Vanity3D
                   onReady={onStageReady}
                   onLost={() => fallback2D('그래픽 메모리가 부족해 간단한 화장대로 바꿨어요. 기능은 똑같이 쓸 수 있어요.')}
                   saved={saved}
+                  items={onShelf}
+                  focus={focus}
+                  onBlur={leaveDetail}
                   current={view === 'rec' ? category : null}
                   lit={lit}
                   mobile={mobile}
                   dark={dark}
                   reduced={reduced}
                   onPick={(c) => {
+                    const item = onShelf[c];
+                    const trigger = document.querySelector<HTMLElement>(`[data-shelf="${c}"]`);
+                    if (item) return openDetail(item, trigger);
                     setCategory(c);
-                    open('rec', document.querySelector<HTMLElement>(`[data-shelf="${c}"]`));
+                    open('rec', trigger);
                   }}
-                  onOpenSaved={() => open('saved', document.querySelector<HTMLElement>('.drawer'))}
+                  onOpenSaved={(s) => openDetail({ productId: s.productId, name: s.name, category: s.category, trayId: s.productId }, document.querySelector<HTMLElement>('.drawer'))}
                   mirrorContent={
                     mobile ? undefined : (
                       <div className={`mirror-card ${lit ? 'lit' : ''}`}>
@@ -317,7 +369,18 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                       : '연결이 느려 3D 화장대가 늦어지고 있어요. 아래 버튼으로 먼저 골라도 돼요.'}
                   </p>
                 )}
-                {stage === 'ready' && !mobile && <p className="stage-hint">드래그해서 돌려 보고, 선반의 제품을 눌러 보세요</p>}
+                {stage === 'ready' && !mobile && !focus && <p className="stage-hint">제품을 누르면 가까이에서 성분까지 볼 수 있어요</p>}
+                {focus && detail && !mobile && (
+                  <div className="stage-nav">
+                    <button className="icon-btn" onClick={() => stepDetail(-1)} aria-label="이전 제품">
+                      <CaretLeft size={18} weight="bold" />
+                    </button>
+                    <span>{categoryLabel(detail.category)}</span>
+                    <button className="icon-btn" onClick={() => stepDetail(1)} aria-label="다음 제품">
+                      <CaretRight size={18} weight="bold" />
+                    </button>
+                  </div>
+                )}
               </div>
               {mobile && (
                 <div className={`mirror-card mobile ${lit ? 'lit' : ''}`}>
@@ -362,7 +425,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
           <AnimatePresence>
             {sheetOpen && (
               <motion.button
-                className="backdrop"
+                className={`backdrop ${view === 'detail' ? 'clear' : ''}`}
                 aria-label="닫기"
                 tabIndex={-1}
                 onClick={closeSheet}
@@ -373,7 +436,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
             )}
           </AnimatePresence>
           <section
-            className={`panel ${sheetOpen ? 'open' : ''}`}
+            className={`panel ${sheetOpen ? 'open' : ''} ${view === 'detail' && three ? 'half' : ''}`}
             aria-labelledby="panel-heading"
             {...(modal ? { role: 'dialog', 'aria-modal': true } : {})}
           >
@@ -383,6 +446,24 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                 <X size={20} weight="bold" />
               </button>
             </div>
+            {view === 'detail' && detail && (
+              <ProductDetail
+                headingRef={headingRef}
+                item={detail}
+                saved={saved.find((s) => s.productId === detail.productId)}
+                onBack={leaveDetail}
+                onBrowse={() => {
+                  setView('rec');
+                  requestAnimationFrame(() => headingRef.current?.focus());
+                }}
+                onCheck={() => {
+                  setChecking({ productId: detail.productId, name: detail.name, category: detail.category });
+                  setView('check');
+                  requestAnimationFrame(() => headingRef.current?.focus());
+                }}
+                onToggle={() => toggleSave(detail.productId)}
+              />
+            )}
             {view === 'profile' && (
               <ProfileForm
                 headingRef={headingRef}
@@ -464,6 +545,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                   open('check');
                 }}
                 onToggle={toggleSave}
+                onDetail={openDetail}
                 onEditProfile={() => setView('profile')}
               />
             )}
@@ -680,8 +762,10 @@ function Recommendations({
   saved,
   onCheck,
   onToggle,
+  onDetail,
   onEditProfile,
 }: {
+  onDetail: (item: ShelfItem, trigger: HTMLElement) => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   category: Category;
   tab: Tab;
@@ -709,8 +793,8 @@ function Recommendations({
   return (
     <>
       <div className="panel-head">
-        <motion.div key={category} className="panel-art" initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={spring}>
-          <ProductArt category={category} id={category} size={38} />
+        <motion.div key={category} className="panel-art" style={{ viewTransitionName: `product-${category}` }} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={spring}>
+          <ProductArt category={category} id={category} size={28} />
         </motion.div>
         <div>
           <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
@@ -788,6 +872,7 @@ function Recommendations({
                           {check.reason === 'empty' ? '사기 전에 내 화장대 확인' : `내 화장대 기준: ${check.title}`}
                         </button>
                         <p className="rec-links">
+                          <button onClick={(e) => onDetail(candidate, e.currentTarget)}>성분과 상세 보기</button>
                           <a href={genrankEntityUrl(catalog.products[r.productId]?.slug)} target="_blank" rel="noopener">
                             GenRank.com에서 이 제품 보기
                           </a>

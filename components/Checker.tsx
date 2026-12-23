@@ -4,13 +4,14 @@
  * 첫 화면(/)과 화장대(/vanity)가 함께 씁니다. 판단 규칙은 lib/check.ts에 있습니다.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowCounterClockwise, BagSimple, CheckCircle, HandPalm, MagnifyingGlass, Plus, ShoppingBagOpen, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, BagSimple, CheckCircle, HandPalm, Question, MagnifyingGlass, Plus, ShoppingBagOpen, X } from '@phosphor-icons/react';
 import rawCatalog from '@/data/catalog.json';
 import { CATEGORIES, categoryLabel, shoppingUrl } from '@/lib/config';
-import { addOwned, checkPurchase, customItem, isCustom, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
+import { addOwned, checkPurchase, type CheckResult, customItem, isCustom, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
 import { genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { useChecks, useProfile, useSaved } from '@/lib/storage';
 import { todayLocal } from '@/lib/usage';
+import { compareTraits, traitsOf } from '@/lib/traits';
 import type { Catalog, Category, Profile, QuoteFile, SavedItem } from '@/lib/types';
 import { weekText } from '@/lib/week';
 import { ProductArt, productTone } from './art/ProductArt';
@@ -28,6 +29,57 @@ export function HomeChecker({ example }: { example?: ReactNode }) {
   const [profile] = useProfile();
   const [saved, setSaved] = useSaved();
   return <Checker saved={saved} setSaved={setSaved} profile={profile} example={example} />;
+}
+
+/** 판정을 움직임으로 먼저 보여 줍니다: 겹치면 두 제품이 포개지고, 쓰임이 다르면 떨어져 섭니다. */
+const MEET: Record<CheckResult['reason'], 'over' | 'apart' | 'solo' | 'beside'> = {
+  self: 'over',
+  twin: 'over',
+  covered: 'over',
+  weak: 'over',
+  different: 'apart',
+  expired: 'solo',
+  empty: 'solo',
+  thin: 'beside',
+  unknown: 'beside',
+  faint: 'beside',
+};
+const ICON = { use: HandPalm, buy: CheckCircle, unsure: Question };
+
+/** AI가 두 제품에 붙인 말을 나란히 놓습니다. 어느 한쪽이라도 찾지 못하면 보여 주지 않습니다. */
+function Traits({ a, b }: { a: string[]; b: string[] }) {
+  if (!a.length || !b.length) return null;
+  const { both, onlyA, onlyB } = compareTraits(a, b);
+  const rows = ([['둘 다', both], ['살 것만', onlyA], ['가진 것만', onlyB]] as const).filter(([, list]) => list.length);
+  return (
+    <div className="chk-traits">
+      <p>AI가 두 제품에 붙인 말</p>
+      <dl>
+        {rows.map(([k, list]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{list.join(', ')}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+function Meet({ item, result }: { item: Candidate; result: CheckResult }) {
+  const how = MEET[result.reason];
+  const own = how === 'solo' ? null : result.own;
+  return (
+    <div className={`chk-meet ${own ? how : 'solo'}`} aria-hidden>
+      {own && (
+        <span className="own">
+          <ProductArt category={item.category} id={own.productId} size={72} />
+        </span>
+      )}
+      <span className="new">
+        <ProductArt category={item.category} id={item.productId} size={72} />
+      </span>
+    </div>
+  );
 }
 
 function Search({ label, placeholder, category, exclude, onPick, onMissing }: {
@@ -112,6 +164,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
   const answered = !!item && (owned.length > 0 || none);
   const result = answered ? checkPurchase(catalog, item, saved, profile, today) : null;
   const quotes = useQuotes(result?.evidence?.slug);
+  const ownQuotes = useQuotes(result?.ownEvidence?.slug);
   const wanted = !!item && saved.some((s) => s.productId === item.productId && s.status === 'want');
   const history = useMemo(() => recheck(catalog, log, saved, profile, today), [log, saved, profile, today]);
 
@@ -217,11 +270,12 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
     );
 
   const label = categoryLabel(item.category);
+  const Icon = ICON[result?.verdict ?? 'unsure'];
   return (
     <div className="chk">
       <div className="chk-item">
         <span className="rec-thumb" style={{ ['--tone' as string]: productTone(item.category, item.productId) }}>
-          <ProductArt category={item.category} id={item.productId} size={30} />
+          <ProductArt category={item.category} id={item.productId} size={26} />
         </span>
         <div>
           <small>사려는 {label}</small>
@@ -303,9 +357,10 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
 
       <div aria-live="polite">
         {result && (
-          <div className={`chk-verdict ${result.verdict}`}>
+          <div key={`${item.productId}-${result.own?.productId}-${result.reason}`} className={`chk-verdict ${result.verdict}`}>
+            <Meet item={item} result={result} />
             <p className="chk-title">
-              {result.verdict === 'use' ? <HandPalm size={26} weight="fill" aria-hidden /> : <CheckCircle size={26} weight="fill" aria-hidden />}
+              <Icon size={26} weight="fill" aria-hidden />
               {result.title}
             </p>
             <p className="chk-body">{result.body}</p>
@@ -313,7 +368,16 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
             {result.evidence && (
               <div className="chk-evidence">
                 <p>‘{result.evidence.text}’</p>
-                <Counts item={item.name} own={result.own?.name} evidence={result.evidence} />
+                <Counts item={item.name} own={result.ownEvidence ? undefined : result.own?.name} evidence={result.evidence} />
+                {result.ownEvidence && result.own && (
+                  <>
+                    <p>‘{result.ownEvidence.text}’</p>
+                    <Counts own={result.own.name} evidence={{ aiTotal: result.ownEvidence.aiTotal, candidate: 0, own: result.ownEvidence.aiCount, both: null }} />
+                  </>
+                )}
+                {result.own && (
+                  <Traits a={traitsOf(quotes?.file, item.productId)} b={traitsOf(result.ownEvidence ? ownQuotes?.file : quotes?.file, result.own.productId)} />
+                )}
                 {quotes?.file ? (
                   <QuoteList
                     key={item.productId + (result.own?.productId ?? '')}
@@ -349,8 +413,8 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
                   {wanted ? '담아 뒀어요' : result.verdict === 'use' ? '다 쓰면 사게 담아 두기' : '살 것에 담기'}
                 </button>
               )}
-              {result.verdict === 'buy' && !isCustom(item.productId) && (
-                <a className="btn primary" href={shoppingUrl(item.name)} target="_blank" rel="noopener noreferrer">
+              {result.verdict !== 'use' && !isCustom(item.productId) && (
+                <a className={`btn ${result.verdict === 'buy' ? 'primary' : ''}`} href={shoppingUrl(item.name)} target="_blank" rel="noopener noreferrer">
                   <ShoppingBagOpen size={18} weight="bold" aria-hidden /> 쇼핑 검색
                 </a>
               )}
@@ -358,7 +422,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
                 <ArrowCounterClockwise size={16} weight="bold" aria-hidden /> 다른 제품 확인
               </button>
             </div>
-            <p className="chk-src">{weekText}. AI의 의견이고, 제품 이름은 GenRank.com이 정리한 기준으로 셌어요. 성분과 사용감은 비교하지 않아요.</p>
+            <p className="chk-src">출처: GenRank.com, {weekText}. AI의 의견이고, 제품 이름은 GenRank.com이 정리한 기준으로 셌어요. 성분과 사용감은 비교하지 않아요.</p>
           </div>
         )}
       </div>

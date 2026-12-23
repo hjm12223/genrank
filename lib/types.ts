@@ -82,7 +82,7 @@ export type CheckLog = {
   productId: string;
   name: string;
   category: Category;
-  verdict: 'use' | 'buy';
+  verdict: 'use' | 'buy' | 'unsure';
   /** 판단할 때 쓴 데이터의 주 */
   week: string;
 };

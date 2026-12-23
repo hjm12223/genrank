@@ -1,4 +1,5 @@
 /** 판정의 근거: 꼽은 AI 수와 답변 원문. 서버(첫 화면, 질문 페이지)와 브라우저(사기 전 확인)가 함께 씁니다. */
+import type { CSSProperties } from 'react';
 import rawCatalog from '@/data/catalog.json';
 import type { CheckResult } from '@/lib/check';
 import { pickQuotes, type QuoteLine } from '@/lib/quotes';
@@ -13,7 +14,7 @@ function Count({ name, n, total }: { name: string; n: number; total: number }) {
       <span className="chk-count-name">{name}</span>
       <span className="chk-dots" aria-hidden>
         {Array.from({ length: total }, (_, i) => (
-          <i key={i} className={i < n ? 'on' : ''} />
+          <i key={i} className={i < n ? 'on' : ''} style={{ '--i': i } as CSSProperties} />
         ))}
       </span>
       {/* 질문마다 상위 15개만 받아 두므로, 목록에 없으면 0곳이 아니라 '2곳 미만'이라고 말합니다 */}
@@ -22,10 +23,10 @@ function Count({ name, n, total }: { name: string; n: number; total: number }) {
   );
 }
 
-export function Counts({ item, own, evidence }: { item: string; own?: string; evidence: NonNullable<CheckResult['evidence']> }) {
+export function Counts({ item, own, evidence }: { item?: string; own?: string; evidence: Pick<NonNullable<CheckResult['evidence']>, 'aiTotal' | 'candidate' | 'own' | 'both'> }) {
   return (
     <>
-      <Count name={`살 것: ${item}`} n={evidence.candidate} total={evidence.aiTotal} />
+      {item && <Count name={`살 것: ${item}`} n={evidence.candidate} total={evidence.aiTotal} />}
       {evidence.own != null && own && <Count name={`가진 것: ${own}`} n={evidence.own} total={evidence.aiTotal} />}
       {evidence.both != null && (
         <p className="chk-both">

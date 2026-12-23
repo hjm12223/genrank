@@ -38,8 +38,8 @@ export function describe(catalog: Catalog, d: Discovery): DiscoveryView | null {
   const qs = d.slugs.map((s) => q(catalog, s));
   return {
     productId: d.productId,
-    title: `${p.name}, 조건을 가리지 않고 나와요`,
-    body: `이번 주 이 종류의 질문 ${d.total}개 중 ${d.hits}개에서 AI 2곳 이상이 꼽았어요. 피부 타입이나 고민이 달라도 함께 나온 제품이에요.`,
+    title: `${p.name}, 질문 ${d.total}개 중 ${d.hits}개에서 꼽혔어요`,
+    body: `이번 주 이 종류의 질문 ${d.total}개 중 ${d.hits}개에서 AI 2곳 이상이 꼽았어요.`,
     questions: qs,
   };
 }

@@ -41,7 +41,7 @@ export function parseSaved(x: unknown): SavedItem[] {
 export function parseChecks(x: unknown): CheckLog[] {
   if (!Array.isArray(x)) return [];
   return x
-    .filter((l): l is Obj => isItem(l) && (l.verdict === 'use' || l.verdict === 'buy') && isStr(l.week))
+    .filter((l): l is Obj => isItem(l) && (l.verdict === 'use' || l.verdict === 'buy' || l.verdict === 'unsure') && isStr(l.week))
     .map((l) => ({ productId: l.productId, name: l.name, category: l.category, verdict: l.verdict, week: l.week }) as CheckLog);
 }
 

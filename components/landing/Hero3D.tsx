@@ -43,7 +43,6 @@ export default function Hero3D({ saved, chips }: { saved: SavedItem[]; chips: st
         mobile={false}
         dark={env.dark}
         reduced={env.reduced}
-        zoom={false}
         onReady={() => setReady(true)}
         onLost={() => setGo(false)}
         onPick={(c) => {
