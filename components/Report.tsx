@@ -8,6 +8,7 @@ import { discoveriesFor, type DiscoveryView } from '@/lib/discoveries';
 import { genrankCategoryUrl, genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { shortQ } from '@/lib/recommend';
 import { isStale, weekText } from '@/lib/week';
+import { overlaps } from '@/lib/check';
 export { isStale, weekText };
 import type { Catalog, Category } from '@/lib/types';
 import { ProductArt, productTone } from './art/ProductArt';
@@ -56,13 +57,20 @@ export function CategoryReport({ category }: { category: Category }) {
   const label = categoryLabel(category);
   const findings = discoveriesFor(catalog, category);
   const questions = categoryQuestions(category);
+  const overlap = overlaps(catalog).find((o) => o.category === category);
   const moved = [...(catalog.hot[category] ?? []), ...(catalog.rising[category] ?? [])]
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 6);
 
   return (
     <section className="report" aria-labelledby="report-title">
-      <h2 id="report-title">이번 주 {label}, AI 답에서 찾은 것</h2>
+      <h2 id="report-title">{label}, 하나 더 사도 될까요?</h2>
+      {overlap && (
+        <p className="report-lead">
+          이번 주 AI 2곳 이상이 꼽은 {label} 제품을 둘씩 짝지으면 {overlap.pairs}쌍 중 <strong>{overlap.shared}쌍</strong>이 같은 질문의 답이었어요. 이런 짝은 하나만
+          있어도 된다고 봐요.{category === 'eye' && ' 아이는 마스카라 질문만 있어 비율이 높게 나와요.'} <a href="/vanity">내가 가진 것과 겹치는지 확인하기</a>
+        </p>
+      )}
       {isStale() && <p className="warn">이 데이터는 {catalog.weekStart} 주 측정이에요. 새 주 데이터로 아직 갱신되지 않았어요.</p>}
       {findings.length ? (
         <ul className="findings">

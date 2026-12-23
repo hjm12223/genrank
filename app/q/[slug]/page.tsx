@@ -5,6 +5,8 @@ import { ALL_QUESTION_SLUGS, MIN_AI, categoryLabel, questionCategory } from '@/l
 import { genrankCategoryUrl, genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { shortQ } from '@/lib/recommend';
 import type { Catalog } from '@/lib/types';
+import { readQuotes } from '@/lib/quotes.server';
+import { QuoteList, aiName } from '@/components/Quotes';
 import { isStale, weekText } from '@/components/Report';
 import { ProductArt, productTone } from '@/components/art/ProductArt';
 
@@ -33,6 +35,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
   const label = categoryLabel(category);
   const items = q.items.filter((i) => i.aiCount >= 1);
   const aiTotal = items[0]?.aiTotal ?? 0;
+  const quotes = readQuotes(slug);
 
   return (
     <div className="app qpage" data-ready>
@@ -63,12 +66,13 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
                   <div>
                     <h2>{p?.name ?? i.productId}</h2>
                     <p>
-                      AI {i.aiTotal}곳 중 {i.aiCount}곳이 꼽았어요
+                      AI {i.aiTotal}곳 중 {i.aiCount}곳이 꼽았어요{i.by ? ` (${i.by.map(aiName).join(', ')})` : ''}
                       {i.mentions4w > 0 ? `, 최근 4주 동안 ${i.mentions4w}번 언급` : ''}.{' '}
                       <a href={genrankEntityUrl(p?.slug)} target="_blank" rel="noopener">
                         GenRank.com 제품 페이지
                       </a>
                     </p>
+                    {quotes && <QuoteList file={quotes} items={[{ productId: i.productId, name: p?.name ?? '' }]} />}
                   </div>
                 </li>
               );
@@ -78,7 +82,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
           <p className="report-empty">이번 주에는 이 질문에서 제품을 꼽은 AI 답이 없어요.</p>
         )}
         <p className="finding-links">
-          출처:{' '}
+          문장은 AI의 의견이고, 제품을 말한 부분만 옮겼어요. 제품 이름은 GenRank.com이 정리한 기준이에요. 전체 답과 출처:{' '}
           <a href={genrankQuestionUrl(slug)} target="_blank" rel="noopener">
             GenRank.com 질문 페이지
           </a>
@@ -90,7 +94,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
         </p>
         <p>
           <a className="btn primary" href={`/c/${category}`}>
-            내 피부에 맞는 {label} 골라 담기
+            {label} 둘러보고 가진 것과 비교하기
           </a>
         </p>
       </main>

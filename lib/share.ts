@@ -1,3 +1,4 @@
+import { isCustom } from './check';
 import type { Catalog, Concern, First, Profile, SavedItem, Skin } from './types';
 
 /** 공유 링크: 서버 없이 URL의 # 뒤에 내 정보와 담은 제품을 담습니다. */
@@ -10,7 +11,7 @@ export function encodeShare(profile: Profile | null, saved: SavedItem[]): string
   const payload: Payload = {
     v: 1,
     p: profile ? `${profile.skin}.${profile.concern}.${profile.first}` : undefined,
-    s: saved.map((x) => [x.productId, x.status === 'own' ? 1 : 0]),
+    s: saved.filter((x) => !isCustom(x.productId)).map((x) => [x.productId, x.status === 'own' ? 1 : 0]),
   };
   return toB64(JSON.stringify(payload));
 }
@@ -33,10 +34,10 @@ export function decodeShare(code: string, catalog: Catalog): Shared | null {
         profile = { skin: skin as Skin, concern: concern as Concern, first: first as First };
     }
     const items: SavedItem[] = [];
-    let missing = 0;
+    let missing = Math.max(0, raw.s.length - 60);
     for (const entry of raw.s.slice(0, 60)) {
       const [id, own] = Array.isArray(entry) ? entry : [];
-      const p = typeof id === 'string' ? catalog.products[id] : undefined;
+      const p = typeof id === 'string' && Object.hasOwn(catalog.products, id) ? catalog.products[id] : undefined;
       if (!p || typeof id !== 'string') {
         missing++;
         continue;

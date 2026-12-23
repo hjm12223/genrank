@@ -1,30 +1,101 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import type { Profile, SavedItem } from './types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isCategory } from './config';
+import { parseYmd, isMonths } from './usage';
+import type { CheckLog, Profile, SavedItem } from './types';
 
-function useStored<T>(key: string, initial: T) {
+/* 저장된 값이 깨졌거나 예전 형식이어도 화면이 멈추지 않게, 잘못된 항목만 버립니다. */
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
+const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0;
+const isItem = (x: unknown): x is Obj => isObj(x) && isStr(x.productId) && isStr(x.name) && isStr(x.category) && isCategory(x.category);
+
+export function parseProfile(x: unknown): Profile | null {
+  return isObj(x) &&
+    ['dry', 'oily', 'sens'].includes(x.skin as string) &&
+    ['water', 'pore', 'spot', 'firm', 'calm'].includes(x.concern as string) &&
+    ['fit', 'value'].includes(x.first as string)
+    ? (x as Profile)
+    : null;
+}
+export function parseSaved(x: unknown): SavedItem[] {
+  if (!Array.isArray(x)) return [];
+  const seen = new Set<string>();
+  return x.filter(isItem).flatMap((s) => {
+    const id = s.productId as string;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [
+      {
+        productId: id,
+        name: s.name as string,
+        category: s.category as SavedItem['category'],
+        status: s.status === 'own' ? ('own' as const) : ('want' as const),
+        savedAt: isStr(s.savedAt) ? s.savedAt : '',
+        ...(parseYmd(s.openedAt) ? { openedAt: s.openedAt as string } : {}),
+        ...(isMonths(s.months) ? { months: s.months } : {}),
+      },
+    ];
+  });
+}
+export function parseChecks(x: unknown): CheckLog[] {
+  if (!Array.isArray(x)) return [];
+  return x
+    .filter((l): l is Obj => isItem(l) && (l.verdict === 'use' || l.verdict === 'buy') && isStr(l.week))
+    .map((l) => ({ productId: l.productId, name: l.name, category: l.category, verdict: l.verdict, week: l.week }) as CheckLog);
+}
+
+function useStored<T>(key: string, initial: T, parse: (x: unknown) => T) {
   const [value, setValue] = useState<T>(initial);
   const [ready, setReady] = useState(false);
-  useEffect(() => {
+  const latest = useRef<T>(initial);
+  /** 저장이 막힌 브라우저에서는 이 화면의 값만 씁니다. */
+  const blocked = useRef(false);
+
+  const read = useCallback((): T => {
+    if (blocked.current) return latest.current;
     try {
       const raw = localStorage.getItem(key);
-      if (raw) setValue(JSON.parse(raw) as T);
-    } catch {}
-    setReady(true);
+      return raw ? parse(JSON.parse(raw)) : initial;
+    } catch {
+      return latest.current;
+    }
+    // initial과 parse는 아래 훅에서 늘 같은 값입니다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  useEffect(() => {
+    const sync = () => {
+      latest.current = read();
+      setValue(latest.current);
+    };
+    sync();
+    setReady(true);
+    // 다른 탭에서 바꾼 내용을 바로 따라갑니다
+    const onStorage = (e: StorageEvent) => (e.key === key || e.key === null) && sync();
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [key, read]);
+
   const set = useCallback(
-    (next: T | ((prev: T) => T)) =>
-      setValue((prev) => {
-        const v = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
-        try {
-          localStorage.setItem(key, JSON.stringify(v));
-        } catch {}
-        return v;
-      }),
-    [key],
+    (next: T | ((prev: T) => T)) => {
+      // 화면의 옛 값이 아니라 저장소의 지금 값에서 고칩니다 (다른 탭에서 담은 것을 덮어쓰지 않게)
+      const v = typeof next === 'function' ? (next as (p: T) => T)(read()) : next;
+      latest.current = v;
+      try {
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch {
+        blocked.current = true;
+      }
+      setValue(v);
+    },
+    [key, read],
   );
   return [value, set, ready] as const;
 }
 
-export const useProfile = () => useStored<Profile | null>('vanity.profile.v1', null);
-export const useSaved = () => useStored<SavedItem[]>('vanity.saved.v1', []);
+const NO_SAVED: SavedItem[] = [];
+const NO_CHECKS: CheckLog[] = [];
+export const useProfile = () => useStored<Profile | null>('vanity.profile.v1', null, parseProfile);
+export const useSaved = () => useStored<SavedItem[]>('vanity.saved.v1', NO_SAVED, parseSaved);
+export const useChecks = () => useStored<CheckLog[]>('vanity.checks.v1', NO_CHECKS, parseChecks);

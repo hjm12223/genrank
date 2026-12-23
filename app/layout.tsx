@@ -2,20 +2,19 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '내 화장대 | AI가 꼽은 화장품을 내 피부에 맞춰',
+  title: '화장품 사기 전에, 내 화장대부터 확인 | 내 화장대',
   description:
-    '피부 타입과 고민을 고르면 GenRank의 AI 답변 데이터로 클렌징부터 립까지 맞춤, 핫한, 새로 뜬, 가성비 제품을 골라 드려요.',
+    '살 화장품과 가진 화장품을 고르면, GenRank의 AI 답변 데이터에서 같은 질문의 답인지 찾아 ‘있는 것부터 쓰기’나 ‘사도 돼요’로 답해 드려요.',
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#f2eff3' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#121212' },
+  ] };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko">
-      <head>
-        <link rel="preload" href="/fonts/GmarketSansMedium.woff" as="font" type="font/woff" crossOrigin="" />
-        <link rel="preload" href="/fonts/GmarketSansBold.woff" as="font" type="font/woff" crossOrigin="" />
-      </head>
       <body>{children}</body>
     </html>
   );

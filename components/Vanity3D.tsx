@@ -245,7 +245,7 @@ function ShelfProduct({
   useEffect(() => {
     if (!hover) return;
     document.body.style.cursor = 'pointer';
-    onHover({ label: `${categoryLabel(category)} 추천 보기`, pos: position.clone().add(new THREE.Vector3(0, 0.15, 0)) });
+    onHover({ label: `${categoryLabel(category)} 둘러보기`, pos: position.clone().add(new THREE.Vector3(0, 0.15, 0)) });
     return () => {
       document.body.style.cursor = '';
       onHover(null);

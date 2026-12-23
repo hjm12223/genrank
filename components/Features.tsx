@@ -122,7 +122,7 @@ export function Routine({
   return (
     <div className="routine">
       <Heading headingRef={headingRef}>내 루틴</Heading>
-      <p className="hint">담은 제품을 바르는 순서대로 놓았어요. 빈 단계는 추천에서 채울 수 있어요.</p>
+      <p className="hint">담은 제품을 바르는 순서대로 놓았어요. 빈 단계는 종류별로 둘러보고 채울 수 있어요.</p>
       <div className="seg seg-wide" role="group" aria-label="루틴 시간">
         <button aria-pressed={time === 'am'} onClick={() => setTime('am')}>
           <Sun size={16} weight="bold" aria-hidden /> 아침
@@ -165,7 +165,7 @@ export function Routine({
             </div>
             {!s.item && (
               <button className="btn small" onClick={() => onFill(s.category)}>
-                {s.label} 추천 보기
+                {s.label} 둘러보기
               </button>
             )}
           </motion.li>

@@ -14,12 +14,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { resolve } from 'node:path';
 import { ALL_QUESTION_SLUGS, CATEGORIES, questionCategory } from '../lib/config';
 import { splitRankings } from '../lib/recommend';
-import type { Catalog, Category, Discovery, Product, QuestionPick, RankPick } from '../lib/types';
+import { excerpt, isVerbatim } from '../lib/excerpt';
+import type { Catalog, Category, Discovery, Product, QuestionPick, QuoteFile, RankPick } from '../lib/types';
 
 const BASE = 'https://www.genrank.com/api/v2';
 const GAP_MS = 7000;
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = resolve(ROOT, 'data/catalog.json');
+const QUOTES = resolve(ROOT, 'public/quotes');
 
 if (existsSync(resolve(ROOT, '.env.local'))) process.loadEnvFile(resolve(ROOT, '.env.local'));
 const KEY = process.env.GENRANK_API_KEY;
@@ -123,7 +125,13 @@ type ResultsRes = {
   results: {
     question: { slug: string; text: string; status: string };
     week_start: string;
-    responses: { model_id: string; status: string; entities: { id: string; slug?: string; name: string }[] }[];
+    models: { model_id: string; name: string }[];
+    responses: {
+      model_id: string;
+      status: string;
+      response_text?: string;
+      entities: { id: string; slug?: string; name: string; rank?: number }[];
+    }[];
     cells_4w?: { cells: { entity_id: string; mentions: number }[] };
     entities: { id: string; name: string }[];
   }[];
@@ -209,6 +217,9 @@ async function main() {
 
   console.log('3) 질문 결과 (맞춤, 가성비)');
   const questions: Record<string, QuestionPick> = {};
+  const quotes: Record<string, QuoteFile> = {};
+  const modelIds: string[] = [];
+  const modelNames: string[] = [];
   /** 상위 15개로 자르기 전, 질문마다 제품별로 꼽은 AI 수 (발견 계산용) */
   const full: Record<string, { category: Category; aiTotal: number; counts: Map<string, number> }> = {};
   for (let i = 0; i < slugTodo.length; i += 10) {
@@ -227,6 +238,13 @@ async function main() {
       const category = questionCategory(slug);
       if (r.question.status !== 'active') console.warn(`  은퇴한 질문: ${slug}`);
       const ok = r.responses.filter((x) => x.status === 'ok');
+      const modelIndex = (id: string) => {
+        if (!modelIds.includes(id)) {
+          modelIds.push(id);
+          modelNames.push(r.models.find((m) => m.model_id === id)?.name ?? id);
+        }
+        return modelIds.indexOf(id);
+      };
       const models = new Map<string, Set<string>>();
       for (const resp of ok) {
         for (const e of resp.entities) {
@@ -244,10 +262,17 @@ async function main() {
         slug,
         text: r.question.text,
         items: [...models.entries()]
-          .map(([productId, set]) => ({ productId, aiCount: set.size, aiTotal, mentions4w: mentions.get(productId) ?? 0 }))
+          .map(([productId, set]) => ({
+            productId,
+            aiCount: set.size,
+            aiTotal,
+            mentions4w: mentions.get(productId) ?? 0,
+            by: [...set].map(modelIndex).sort((a, b) => a - b),
+          }))
           .sort((a, b) => b.aiCount - a.aiCount || b.mentions4w - a.mentions4w)
           .slice(0, 15),
       };
+      quotes[slug] = quotesFor(slug, week, ok, questions[slug], modelIndex);
     }
   }
 
@@ -266,8 +291,12 @@ async function main() {
   for (const id of Object.keys(products)) if (!used.has(id)) delete products[id];
   for (const id of Object.keys(ranks)) if (!used.has(id)) delete ranks[id];
 
-  const catalog: Catalog = { weekStart: week, products, questions, hot, rising, ranks, discoveries };
+  const catalog: Catalog = { weekStart: week, models: modelNames, products, questions, hot, rising, ranks, discoveries };
   writeFileSync(OUT, JSON.stringify(catalog, null, 2) + '\n');
+  mkdirSync(QUOTES, { recursive: true });
+  for (const [slug, file] of Object.entries(quotes)) writeFileSync(resolve(QUOTES, `${slug}.json`), JSON.stringify(file) + '\n');
+  const rows = Object.values(quotes).flatMap((f) => Object.values(f.picks).flat());
+  console.log(`\n원문 문장: ${rows.length}개 중 ${rows.filter((r) => r.q).length}개를 찾음 (public/quotes)`);
 
   console.log(`\n저장: data/catalog.json (${Object.keys(products).length}개 제품, ${Object.keys(questions).length}개 질문)`);
   if (dropped.length) console.log(`\n제외한 항목:\n  ${[...new Set(dropped)].join('\n  ')}`);
@@ -281,6 +310,31 @@ async function main() {
     console.log(`  ${q.slug}: ${q.items.filter((i) => i.aiCount >= 2).slice(0, 3).map((i) => n(i.productId)).join(', ') || '-'}`);
 }
 
+/** 제품마다 꼽은 AI를 모두 적고, 원문에서 그 제품을 말한 문장을 붙입니다. 문장을 못 찾아도 AI 수는 줄지 않습니다. */
+function quotesFor(
+  slug: string,
+  week: string,
+  responses: ResultsRes['results'][number]['responses'],
+  question: QuestionPick,
+  modelIndex: (id: string) => number,
+): QuoteFile {
+  const picks: QuoteFile['picks'] = {};
+  for (const { productId } of question.items) {
+    picks[productId] = [];
+    for (const r of responses) {
+      const e = r.entities.find((x) => x.id === productId);
+      if (!e) continue;
+      const text = r.response_text ?? '';
+      const others = r.entities.filter((x) => x.id !== productId).map((x) => x.name);
+      const found = excerpt(text, [...new Set([e.name, displayName(e.id, e.name)])], others);
+      if (found && !isVerbatim(found.q, text)) throw new Error(`원문에 없는 문장입니다: ${slug} ${e.name}: ${found.q}`);
+      const ranks = r.entities.map((x) => x.rank).sort((a, b) => (a ?? 0) - (b ?? 0));
+      const tidy = ranks.every((n, i) => n === i + 1);
+      picks[productId].push({ m: modelIndex(r.model_id), rank: tidy ? (e.rank ?? null) : null, q: found?.q ?? null, ...(found?.shared ? { shared: true } : {}) });
+    }
+  }
+  return { week, slug, picks };
+}
 
 /**
  * 전체 답변에서 '이 서비스가 아니면 알기 어려운 사실'을 종류마다 최대 3개 고릅니다.

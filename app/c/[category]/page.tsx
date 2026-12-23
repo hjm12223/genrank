@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import VanityApp from '@/components/VanityApp';
 import { CategoryReport } from '@/components/Report';
-import { josa } from '@/lib/josa';
+import { overlaps } from '@/lib/check';
 import { CATEGORY_IDS, categoryLabel, isCategory } from '@/lib/config';
 import catalog from '@/data/catalog.json';
 import type { Catalog } from '@/lib/types';
@@ -14,9 +14,11 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   const { category } = await params;
   if (!isCategory(category)) return {};
   const label = categoryLabel(category);
+  const o = overlaps(catalog as Catalog).find((x) => x.category === category);
+  const fact = o ? `${o.pairs}쌍 중 ${o.shared}쌍이 겹쳐요` : '가진 것부터 확인해요';
   return {
-    title: `${label} 추천: 피부 타입별로 AI가 꼽은 ${label} | 내 화장대`,
-    description: `건성, 지성, 민감성 피부에 맞춰 AI가 꼽은 ${label}${josa(label, '과', '와')} 이번 주 순위가 오른 ${label}, 새로 뜬 ${label}, 가성비 ${label}${josa(label, '을', '를')} 골라 드려요. ${(catalog as Catalog).weekStart} 주 GenRank 데이터 기준.`,
+    title: `${label}, 하나 더 사도 될까? ${fact} | 내 화장대`,
+    description: `이번 주 AI 2곳 이상이 꼽은 ${label} 제품을 둘씩 짝지어, 같은 질문의 답인지 셌어요. 사려는 ${label} 제품이 가진 것과 겹치는지도 바로 확인해요. ${(catalog as Catalog).weekStart} 주 GenRank.com 데이터 기준.`,
     alternates: { canonical: `/c/${category}` },
   };
 }

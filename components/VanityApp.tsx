@@ -9,8 +9,8 @@ import {
   CheckCircle,
   PencilSimple,
   ShoppingBagOpen,
-  Sparkle,
   ListChecks,
+  MagnifyingGlass,
   ShareNetwork,
   Trash,
   X,
@@ -31,10 +31,13 @@ import { useProfile, useSaved } from '@/lib/storage';
 import type { Catalog, Category, Concern, First, Profile, SavedItem, Skin, Tab } from '@/lib/types';
 import { ProductArt, productTone } from './art/ProductArt';
 import { Compare, Routine, SharedVanity } from './Features';
+import { Checker } from './Checker';
+import { Opened } from './Opened';
+import { checkPurchase, isCustom, type Candidate } from '@/lib/check';
+import { todayLocal, usage, usageText } from '@/lib/usage';
 import { decodeShare, encodeShare, type Shared } from '@/lib/share';
 import { genrankCategoryUrl, genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { isStale } from '@/lib/week';
-import { josa } from '@/lib/josa';
 
 /** 3D 장면에서 오류가 나면(모델 파일을 못 받음 등) 2D 화장대로 바꿉니다. */
 class StageBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
@@ -52,7 +55,7 @@ class StageBoundary extends Component<{ onError: () => void; children: ReactNode
 }
 
 const catalog = rawCatalog as Catalog;
-type View = 'rec' | 'saved' | 'profile' | 'routine' | 'compare' | 'shared';
+type View = 'check' | 'rec' | 'saved' | 'profile' | 'routine' | 'compare' | 'shared';
 
 const MOBILE = '(max-width: 767px)';
 const Vanity3D = dynamic(() => import('./Vanity3D'), { ssr: false, loading: () => <div className="stage-loading" aria-hidden /> });
@@ -70,7 +73,6 @@ const weekLabel = (() => {
   const [, m, d] = catalog.weekStart.split('-').map(Number);
   return `${m}월 ${d}일`;
 })();
-/** 받침 유무로 조사를 고릅니다. 한글이 아닌 글자로 끝나면(예: 50ml) 받침 없는 쪽을 씁니다. */
 /** 데이터에 나온 AI 수 (질문마다 답한 AI 수 중 가장 큰 값) */
 const AI_COUNT = Math.max(0, ...Object.values(catalog.questions).flatMap((q) => q.items.map((i) => i.aiTotal)));
 
@@ -78,8 +80,11 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
   const [profile, setProfile, profileReady] = useProfile();
   const [saved, setSaved] = useSaved();
   const [category, setCategory] = useState<Category>(initialCategory ?? 'cleansing');
-  const [tab, setTab] = useState<Tab>('fit');
-  const [view, setView] = useState<View>('rec');
+  // 내 정보가 없어도 처음부터 제품이 보이는 탭을 엽니다
+  const [tab, setTab] = useState<Tab>(
+    () => TABS.find((t) => recommend(catalog, initialCategory ?? 'cleansing', t.id, null).items.length)?.id ?? 'fit',
+  );
+  const [view, setView] = useState<View>(initialCategory ? 'rec' : 'check');
   const [sheetOpen, setSheetOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -110,6 +115,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     m.addEventListener('change', sync);
     return () => m.removeEventListener('change', sync);
   }, []);
+  const [checking, setChecking] = useState<Candidate | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [shared, setShared] = useState<Shared | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -140,28 +146,29 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
   useEffect(() => {
     if (!profileReady) return;
     const hash = new URLSearchParams(window.location.hash.slice(1));
-    const code = hash.get('share');
-    // 랜딩에서 피부 타입을 누르고 들어오면(#skin=dry) 그 값을 골라 둔 채 내 정보 화면을 엽니다
+    // #skin=dry로 들어오면 그 값을 골라 둔 채 내 정보 화면을 엽니다 (예전 링크)
     const skin = hash.get('skin');
     if (!profile && (skin === 'dry' || skin === 'oily' || skin === 'sens')) {
       setSeedSkin(skin);
+      setView('profile');
+      if (isMobile()) setSheetOpen(true);
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
-    const fromLink = code ? decodeShare(code, catalog) : null;
     if (profile) setTab(profile.first);
-    if (fromLink) {
-      setShared(fromLink);
-      setView('shared');
-      if (isMobile()) setSheetOpen(true);
-    } else if (code) {
-      setToast('공유 링크를 읽지 못했어요. 링크가 잘렸는지 확인해 주세요.');
-    } else if (!profile && !initialCategory) {
-      setView('profile');
-      if (isMobile()) {
-        setSheetOpen(true);
-        requestAnimationFrame(() => headingRef.current?.focus());
-      }
-    }
+    const openShared = () => {
+      const code = new URLSearchParams(window.location.hash.slice(1)).get('share');
+      if (!code) return;
+      const fromLink = decodeShare(code, catalog);
+      if (fromLink) {
+        setShared(fromLink);
+        setView('shared');
+        if (isMobile()) setSheetOpen(true);
+      } else setToast('공유 링크를 읽지 못했어요. 링크가 잘렸는지 확인해 주세요.');
+    };
+    openShared();
+    // 이미 열린 화장대에서 공유 링크를 열면 주소의 # 뒤만 바뀝니다
+    window.addEventListener('hashchange', openShared);
+    return () => window.removeEventListener('hashchange', openShared);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileReady]);
 
@@ -170,6 +177,10 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     setView(next);
     setSheetOpen(true);
     requestAnimationFrame(() => headingRef.current?.focus());
+  };
+  const openCheck = (el: HTMLElement) => {
+    setChecking(null);
+    open('check', el);
   };
   const closeSheet = () => {
     setSheetOpen(false);
@@ -183,6 +194,8 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     return () => window.removeEventListener('keydown', onKey);
   }, [sheetOpen]);
 
+  /** 화장대를 쓰기 시작하면 거울 조명이 켜집니다 */
+  const lit = !!profile || saved.length > 0;
   const savedIds = useMemo(() => new Set(saved.map((s) => s.productId)), [saved]);
   const countBy = useMemo(() => {
     const m = new Map<Category, SavedItem>();
@@ -215,12 +228,13 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     }
   };
 
+  /** 살 것만 담고 뺍니다. 가진 제품은 개봉일이 함께 지워지지 않게 여기서 빼지 않습니다. */
   const toggleSave = (productId: string) => {
     const p = catalog.products[productId];
     if (!p) return;
     setSaved((prev) =>
       prev.some((s) => s.productId === productId)
-        ? prev.filter((s) => s.productId !== productId)
+        ? prev.filter((s) => s.productId !== productId || s.status === 'own')
         : [{ productId, name: p.name, category: p.category, status: 'want', savedAt: new Date().toISOString() }, ...prev],
     );
   };
@@ -229,19 +243,23 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
     <MotionConfig reducedMotion="user">
       <div className="app" data-ready={profileReady || undefined}>
         <a className="skip" href="#panel-heading" onClick={() => open(view)}>
-          추천으로 건너뛰기
+          본문으로 건너뛰기
         </a>
         <header className="top" inert={modal || undefined}>
           <div className="brand-wrap">
             <a href="/" className="brand">
-              <span className="brand-mark" aria-hidden>
-                <Sparkle weight="fill" size={16} />
-              </span>
               내 화장대
             </a>
-            <p className="tagline">AI {AI_COUNT}곳이 추천한 화장품을 내 피부 기준으로 골라 담는 화장대</p>
+            <p className="tagline">AI {AI_COUNT}곳의 답으로, 사기 전에 가진 것부터 확인하는 화장대</p>
           </div>
           <div className="top-actions">
+          <button
+            className="top-saved"
+            onClick={(e) => openCheck(e.currentTarget)}
+          >
+            <MagnifyingGlass size={18} weight="bold" aria-hidden />
+            <span className="top-saved-label">사기 전 확인</span>
+          </button>
           <button className="top-saved" onClick={(e) => open('routine', e.currentTarget)}>
             <ListChecks size={18} weight="bold" aria-hidden />
             <span className="top-saved-label">내 루틴</span>
@@ -261,7 +279,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
 
         {stale && (
           <p className="warn" role="status">
-            지금 보이는 추천은 {catalog.weekStart} 주 측정이에요. 새 주 데이터로 아직 갱신되지 않아 최신 AI 답과 다를 수 있어요.
+            지금 보이는 답은 {catalog.weekStart} 주 측정이에요. 새 주 데이터로 아직 갱신되지 않아 최신 AI 답과 다를 수 있어요.
           </p>
         )}
         <main className="layout">
@@ -274,7 +292,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                   onLost={() => fallback2D('그래픽 메모리가 부족해 간단한 화장대로 바꿨어요. 기능은 똑같이 쓸 수 있어요.')}
                   saved={saved}
                   current={view === 'rec' ? category : null}
-                  lit={!!profile}
+                  lit={lit}
                   mobile={mobile}
                   dark={dark}
                   reduced={reduced}
@@ -285,8 +303,8 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                   onOpenSaved={() => open('saved', document.querySelector<HTMLElement>('.drawer'))}
                   mirrorContent={
                     mobile ? undefined : (
-                      <div className={`mirror-card ${profile ? 'lit' : ''}`}>
-                        <MirrorText profile={profile} category={category} onEdit={(el) => open('profile', el)} />
+                      <div className={`mirror-card ${lit ? 'lit' : ''}`}>
+                        <MirrorText saved={saved} profile={profile} onCheck={openCheck} />
                       </div>
                     )
                   }
@@ -302,8 +320,8 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                 {stage === 'ready' && !mobile && <p className="stage-hint">드래그해서 돌려 보고, 선반의 제품을 눌러 보세요</p>}
               </div>
               {mobile && (
-                <div className={`mirror-card mobile ${profile ? 'lit' : ''}`}>
-                  <MirrorText profile={profile} category={category} onEdit={(el) => open('profile', el)} />
+                <div className={`mirror-card mobile ${lit ? 'lit' : ''}`}>
+                  <MirrorText saved={saved} profile={profile} onCheck={openCheck} />
                 </div>
               )}
               <ShelfChips
@@ -326,7 +344,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
               </p>
             )}
             <div className="niche">
-              <Mirror profile={profile} category={category} onEdit={(el) => open('profile', el)} />
+              <Mirror lit={lit} saved={saved} profile={profile} onCheck={openCheck} />
               <Etagere
                 current={view === 'rec' ? category : null}
                 filledBy={countBy}
@@ -337,7 +355,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
               />
             </div>
             <Console saved={saved} onOpen={(el) => open('saved', el)} />
-            <p className="shelf-hint">선반의 제품을 누르면 종류별 AI 추천이 열려요</p>
+            <p className="shelf-hint">선반의 제품을 누르면 종류별로 둘러볼 수 있어요</p>
           </section>
           )}
 
@@ -378,12 +396,23 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                 onDone={() => setView('rec')}
               />
             )}
+            {view === 'check' && (
+              <>
+                <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
+                  사기 전에 확인하기
+                </h2>
+                <Checker key={checking?.productId ?? 'new'} initial={checking} saved={saved} setSaved={setSaved} profile={profile} />
+              </>
+            )}
             {view === 'saved' && (
               <SavedList
                 headingRef={headingRef}
                 saved={saved}
                 setSaved={setSaved}
-                onBrowse={() => setView('rec')}
+                onBrowse={() => {
+                  setChecking(null);
+                  setView('check');
+                }}
                 onCompare={(ids) => {
                   setCompareIds(ids);
                   setView('compare');
@@ -429,6 +458,11 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                 setTab={setTab}
                 profile={profile}
                 savedIds={savedIds}
+                saved={saved}
+                onCheck={(c) => {
+                  setChecking(c);
+                  open('check');
+                }}
                 onToggle={toggleSave}
                 onEditProfile={() => setView('profile')}
               />
@@ -455,10 +489,10 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
             출처: <a href="https://www.genrank.com">GenRank.com</a>, 기준 주 {catalog.weekStart} (매주 일요일 갱신). GenRank의
             AI 답변 데이터를 바탕으로 이 서비스가 정한 규칙에 따라 고른 결과이며, GenRank의 공식 추천이 아니에요.
           </p>
-          <nav aria-label="종류별 추천">
+          <nav aria-label="종류별로 둘러보기">
             {CATEGORIES.map((c) => (
               <a key={c.id} href={`/c/${c.id}`}>
-                {c.label} 추천
+                {c.label}
               </a>
             ))}
           </nav>
@@ -470,63 +504,47 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
 
 /* ---------------- 장면: 아치 벽감 안의 거울과 유리 선반, 그 아래 떠 있는 화장대 ---------------- */
 
-function Mirror({
-  profile,
-  category,
-  onEdit,
-}: {
-  profile: Profile | null;
-  category: Category;
-  onEdit: (el: HTMLElement) => void;
-}) {
+function Mirror({ lit, ...text }: { lit: boolean; saved: SavedItem[]; profile: Profile | null; onCheck: (el: HTMLElement) => void }) {
   return (
-    <div className={`mirror ${profile ? 'lit' : ''}`}>
+    <div className={`mirror ${lit ? 'lit' : ''}`}>
       <div className="glass">
         <span className="glare" aria-hidden />
-        <MirrorText profile={profile} category={category} onEdit={onEdit} />
+        <MirrorText {...text} />
       </div>
     </div>
   );
 }
 
-function MirrorText({
-  profile,
-  category,
-  onEdit,
-}: {
-  profile: Profile | null;
-  category: Category;
-  onEdit: (el: HTMLElement) => void;
-}) {
-  const top = profile ? recommend(catalog, category, 'fit', profile).items[0] : undefined;
+/** 거울: 먼저 쓸 제품이 있으면 알려 주고, 언제나 '살 제품 확인하기'로 이어집니다. */
+function MirrorText({ saved, profile, onCheck }: { saved: SavedItem[]; profile: Profile | null; onCheck: (el: HTMLElement) => void }) {
+  const own = saved.filter((s) => s.status === 'own');
+  const today = todayLocal();
+  const urgent = own
+    .map((s) => ({ s, u: usage(s, today) }))
+    .filter((x) => x.u && x.u.state !== 'ok')
+    .sort((a, b) => a.u!.daysLeft - b.u!.daysLeft)[0];
   return (
     <>
-        {profile ? (
-          <motion.div key="me" className="reflection" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
-            <p className="reflection-title">오늘의 나</p>
-            <ul className="chips" aria-label="내 정보">
-              <li>{SKIN_LABEL[profile.skin]} 피부</li>
-              <li>{CONCERN_LABEL[profile.concern]} 고민</li>
-              <li>{FIRST_LABEL[profile.first]} 위주로 보기</li>
-            </ul>
-            {top && (
-              <p className="reflection-pick">
-                {categoryLabel(category)}
-                {josa(categoryLabel(category), '은', '는')} <strong>{top.name}</strong>
-                {josa(top.name, '을', '를')} AI가 가장 많이 꼽았어요
-              </p>
-            )}
-          </motion.div>
+      <motion.div key={own.length ? 'own' : 'none'} className="reflection" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
+        <p className="reflection-title">{own.length ? `내 화장대에 ${own.length}개 있어요` : '사기 전에 여기서 확인하세요'}</p>
+        {urgent ? (
+          <p className="reflection-pick">
+            <strong>{urgent.s.name}</strong> {usageText(urgent.u!)}
+          </p>
         ) : (
-          <div key="none" className="reflection">
-            <p className="reflection-title">거울에 나를 비춰 보세요</p>
-            <p className="reflection-sub">고르면 조명이 켜지고 추천이 맞춰져요</p>
-          </div>
+          <p className="reflection-sub">{own.length ? '새로 사려는 제품이 있나요?' : '가진 것과 겹치는지 알려 드려요'}</p>
         )}
-        <button className="btn glass-btn" onClick={(e) => onEdit(e.currentTarget)}>
-          <PencilSimple size={15} weight="bold" aria-hidden />
-          {profile ? '내 정보 바꾸기' : '내 정보 고르기'}
-        </button>
+        {profile && (
+          <ul className="chips" aria-label="내 정보">
+            <li>{SKIN_LABEL[profile.skin]} 피부</li>
+            <li>{CONCERN_LABEL[profile.concern]} 고민</li>
+          </ul>
+        )}
+      </motion.div>
+      <button className="btn glass-btn" onClick={(e) => onCheck(e.currentTarget)}>
+        <MagnifyingGlass size={15} weight="bold" aria-hidden />
+        살 제품 확인하기
+      </button>
     </>
   );
 }
@@ -659,6 +677,8 @@ function Recommendations({
   setTab,
   profile,
   savedIds,
+  saved,
+  onCheck,
   onToggle,
   onEditProfile,
 }: {
@@ -668,6 +688,8 @@ function Recommendations({
   setTab: (t: Tab) => void;
   profile: Profile | null;
   savedIds: Set<string>;
+  saved: SavedItem[];
+  onCheck: (c: Candidate) => void;
   onToggle: (id: string) => void;
   onEditProfile: () => void;
 }) {
@@ -692,14 +714,19 @@ function Recommendations({
         </motion.div>
         <div>
           <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
-            {categoryLabel(category)} 추천
+            {categoryLabel(category)} 둘러보기
           </h2>
-          <p className="panel-sub">AI 답변을 내 조건에 맞춰 읽어 골랐어요</p>
+          <p className="panel-sub">가진 것과 비교한 답을 함께 보여 드려요</p>
+          {profile && (
+            <button className="profile-edit" onClick={onEditProfile}>
+              <PencilSimple size={13} weight="bold" aria-hidden /> {SKIN_LABEL[profile.skin]}, {CONCERN_LABEL[profile.concern]} 기준
+            </button>
+          )}
         </div>
       </div>
 
       <LayoutGroup id="tabs">
-        <div role="tablist" aria-label={`${categoryLabel(category)} 추천 기준`} className="tabs">
+        <div role="tablist" aria-label={`${categoryLabel(category)} 고르는 기준`} className="tabs">
           {TABS.map((t, i) => (
             <button
               key={t.id}
@@ -722,7 +749,7 @@ function Recommendations({
       </LayoutGroup>
 
       <p className="sr" aria-live="polite">
-        {`${categoryLabel(category)} ${TABS.find((t) => t.id === tab)!.label} 추천 ${result.items.length}개`}
+        {`${categoryLabel(category)} ${TABS.find((t) => t.id === tab)!.label} 제품 ${result.items.length}개`}
       </p>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="tabpanel">
           <motion.div
@@ -736,6 +763,9 @@ function Recommendations({
               <ol className="recs">
                 {result.items.map((r, i) => {
                   const isSaved = savedIds.has(r.productId);
+                  const isOwn = saved.some((s) => s.productId === r.productId && s.status === 'own');
+                  const candidate = { productId: r.productId, name: r.name, category };
+                  const check = checkPurchase(catalog, candidate, saved, profile, todayLocal());
                   return (
                     <motion.li
                       key={r.productId}
@@ -754,6 +784,9 @@ function Recommendations({
                         </div>
                         <h3>{r.name}</h3>
                         <p>{r.reason}</p>
+                        <button className={`rec-check ${check.verdict}`} onClick={() => onCheck(candidate)}>
+                          {check.reason === 'empty' ? '사기 전에 내 화장대 확인' : `내 화장대 기준: ${check.title}`}
+                        </button>
                         <p className="rec-links">
                           <a href={genrankEntityUrl(catalog.products[r.productId]?.slug)} target="_blank" rel="noopener">
                             GenRank.com에서 이 제품 보기
@@ -764,11 +797,12 @@ function Recommendations({
                         whileTap={{ scale: 0.94 }}
                         className={`btn ${isSaved ? 'done' : 'primary'}`}
                         aria-pressed={isSaved}
-                        aria-label={`${r.name} 담기`}
+                        aria-label={isOwn ? `${r.name}, 가지고 있어요` : `${r.name} 담기`}
+                        disabled={isOwn}
                         onClick={() => onToggle(r.productId)}
                       >
                         {isSaved ? <CheckCircle size={18} weight="fill" aria-hidden /> : <BagSimple size={18} weight="bold" aria-hidden />}
-                        {isSaved ? '담았어요' : '담기'}
+                        {isOwn ? '가지고 있어요' : isSaved ? '담았어요' : '담기'}
                       </motion.button>
                     </motion.li>
                   );
@@ -779,7 +813,7 @@ function Recommendations({
                 <ProductArt category={category} size={36} ghost />
                 <p>
                   {!profile && tab === 'fit'
-                    ? `피부 타입과 고민을 고르면, AI ${AI_COUNT}곳의 답변을 내 조건으로 다시 읽어 드려요.`
+                    ? '피부 타입을 고르면 내 조건에 맞는 질문의 답으로 좁혀 드려요. 고르지 않아도 다른 탭은 볼 수 있어요.'
                     : result.empty}
                 </p>
                 {!profile && tab === 'fit' && (
@@ -879,7 +913,7 @@ function ProfileForm({
       <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
         내 정보
       </h2>
-      <p className="hint">가입 없이 이 브라우저에만 저장돼요. 고르는 즉시 거울과 추천이 바뀌어요.</p>
+      <p className="hint">가입 없이 이 브라우저에만 저장돼요. 고르지 않아도 사기 전 확인은 쓸 수 있어요.</p>
       <div className="steps" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span key={i} className={i < done ? 'on' : ''} />
@@ -889,7 +923,7 @@ function ProfileForm({
       <Choice<Concern> legend="가장 큰 고민" name="concern" options={CONCERN_LABEL} value={draft.concern} onChange={(concern) => update({ concern })} />
       <Choice<First> legend="먼저 볼 기준" name="first" options={FIRST_LABEL} value={draft.first} onChange={(first) => update({ first })} />
       <button className="btn primary wide" disabled={done < 3} onClick={onDone}>
-        {done < 3 ? `${3 - done}개 더 고르면 추천을 볼 수 있어요` : '추천 보기'}
+        {done < 3 ? `${3 - done}개 더 고르면 맞춤 제품을 볼 수 있어요` : '맞춤 제품 보기'}
       </button>
     </div>
   );
@@ -918,8 +952,10 @@ function SavedList({
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const togglePick = (id: string) =>
-    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 3 ? prev : [...prev, id]));
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : chosen.length >= 3 ? prev : [...chosen, id]));
   const shown = saved.filter((s) => filter === 'all' || s.status === filter);
+  /** 고른 뒤에 뺀 제품은 비교에서 제외 */
+  const chosen = picked.filter((id) => saved.some((s) => s.productId === id));
   const count = (st: 'want' | 'own') => saved.filter((s) => s.status === st).length;
 
   return (
@@ -944,9 +980,9 @@ function SavedList({
       )}
       {picking && (
         <div className="pick-bar" role="status">
-          <span>비교할 제품을 2~3개 골라 주세요 ({picked.length}/3)</span>
-          <button className="btn small primary" disabled={picked.length < 2} onClick={() => onCompare(picked)}>
-            {picked.length}개 비교
+          <span>비교할 제품을 2~3개 골라 주세요 ({chosen.length}/3)</span>
+          <button className="btn small primary" disabled={chosen.length < 2} onClick={() => onCompare(chosen)}>
+            {chosen.length}개 비교
           </button>
         </div>
       )}
@@ -980,7 +1016,7 @@ function SavedList({
                     <input
                       type="checkbox"
                       checked={picked.includes(s.productId)}
-                      disabled={!picked.includes(s.productId) && picked.length >= 3}
+                      disabled={!picked.includes(s.productId) && chosen.length >= 3}
                       onChange={() => togglePick(s.productId)}
                     />
                     <span className="rec-thumb" style={{ ['--tone' as string]: productTone(s.category, s.productId) }}>
@@ -1008,12 +1044,14 @@ function SavedList({
                         </button>
                       ))}
                     </div>
+                    {!isCustom(s.productId) && (
                     <a className="btn small" href={shoppingUrl(s.name)} target="_blank" rel="noopener noreferrer">
                       <ShoppingBagOpen size={16} weight="bold" aria-hidden />
                       쇼핑 검색
                       <ArrowSquareOut size={12} aria-hidden />
                       <span className="sr"> (새 창)</span>
                     </a>
+                    )}
                     <button
                       className="icon-btn"
                       aria-label={`${s.name} 빼기`}
@@ -1022,6 +1060,9 @@ function SavedList({
                       <Trash size={18} />
                     </button>
                   </div>
+                  {s.status === 'own' && (
+                    <Opened item={s} onChange={(p) => setSaved((prev) => prev.map((x) => (x.productId === s.productId ? { ...x, ...p } : x)))} />
+                  )}
                 </div>
               </motion.li>
             ))}
@@ -1030,9 +1071,9 @@ function SavedList({
       ) : (
         <div className="empty">
           <ProductArt category="cream" size={36} ghost />
-          <p>{saved.length ? '이 보기에 해당하는 제품이 없어요.' : '아직 담은 제품이 없어요. 선반에서 종류를 골라 담아 보세요.'}</p>
+          <p>{saved.length ? '이 보기에 해당하는 제품이 없어요.' : '아직 담은 제품이 없어요. 살 제품을 확인하면서 가진 것을 넣어 보세요.'}</p>
           <button className="btn primary" onClick={onBrowse}>
-            추천 보러 가기
+            살 제품 확인하기
           </button>
         </div>
       )}

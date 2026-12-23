@@ -11,7 +11,14 @@ export type Product = { id: string; name: string; category: Category; /** GenRan
 export type QuestionPick = {
   slug: string;
   text: string;
-  items: { productId: string; aiCount: number; aiTotal: number; mentions4w: number }[];
+  items: {
+    productId: string;
+    aiCount: number;
+    aiTotal: number;
+    mentions4w: number;
+    /** 꼽은 AI. Catalog.models의 순번 */
+    by?: number[];
+  }[];
 };
 
 export type RankPick = { productId: string; rank: number; previousRank: number | null };
@@ -20,6 +27,8 @@ export type Catalog = {
   weekStart: string;
   /** true면 화면 확인용 가짜 데이터입니다. npm run sync로 바꿉니다. */
   sample?: boolean;
+  /** 답한 AI 이름 */
+  models?: string[];
   products: Record<string, Product>;
   questions: Record<string, QuestionPick>;
   hot: Record<Category, RankPick[]>;
@@ -36,6 +45,10 @@ export type SavedItem = {
   category: Category;
   status: 'want' | 'own';
   savedAt: string;
+  /** 개봉일 'YYYY-MM-DD'. 옛 저장값에는 없습니다. */
+  openedAt?: string;
+  /** 용기에 적힌 개봉 후 사용 개월 수 */
+  months?: number;
 };
 
 export type Tab = 'fit' | 'hot' | 'rising' | 'value';
@@ -63,3 +76,32 @@ export type Discovery =
       total: number;
       slugs: string[];
     };
+
+/** 사기 전에 물어본 제품. 다음에 왔을 때 판단이 바뀌었는지 견줍니다. */
+export type CheckLog = {
+  productId: string;
+  name: string;
+  category: Category;
+  verdict: 'use' | 'buy';
+  /** 판단할 때 쓴 데이터의 주 */
+  week: string;
+};
+
+/** public/quotes/<질문>.json. 제품마다 꼽은 AI와, 그 답에서 제품을 말한 문장 */
+export type QuoteFile = {
+  week: string;
+  slug: string;
+  picks: Record<
+    string,
+    {
+      /** Catalog.models의 순번 */
+      m: number;
+      /** 답에서 몇 번째로 나왔는지. 순번이 고르지 않은 답은 null */
+      rank: number | null;
+      /** 원문 그대로의 문장. 자동으로 찾지 못하면 null */
+      q: string | null;
+      /** 다른 제품도 함께 말한 문장 */
+      shared?: boolean;
+    }[]
+  >;
+};
