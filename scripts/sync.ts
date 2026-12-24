@@ -14,11 +14,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { resolve } from 'node:path';
 import { ALL_QUESTION_SLUGS, CATEGORIES, questionCategory } from '../lib/config';
 import { splitRankings } from '../lib/recommend';
+import { getQuestionResults, getRankings, getRuns, quotaLeft, QuotaError, type RankingsRes, type ResultsRes } from '../lib/genrank-api';
 import { excerpt, isVerbatim } from '../lib/excerpt';
 import type { Catalog, Category, Discovery, Product, QuestionPick, QuoteFile, RankPick } from '../lib/types';
 
-const BASE = 'https://www.genrank.com/api/v2';
-const GAP_MS = 7000;
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = resolve(ROOT, 'data/catalog.json');
 const QUOTES = resolve(ROOT, 'public/quotes');
@@ -29,57 +28,6 @@ const OFFLINE = process.argv.includes('--offline');
 if (!KEY && !OFFLINE) {
   console.error('GENRANK_API_KEY가 없습니다. .env.local에 GENRANK_API_KEY=grk_... 를 넣어 주세요.');
   process.exit(1);
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-let lastCall = 0;
-/** 마지막 응답의 X-Quota-Remaining (오늘 남은 한도) */
-let quotaLeft: number | null = null;
-
-const kst = (iso: string) =>
-  new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' });
-
-class QuotaError extends Error {}
-
-async function api<T>(path: string, params: Record<string, string>): Promise<T> {
-  const url = new URL(BASE + path);
-  url.searchParams.set('language', 'ko');
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const wait = lastCall + GAP_MS - Date.now();
-    if (wait > 0) await sleep(wait);
-    lastCall = Date.now();
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(60_000) }).catch((e: unknown) => {
-      console.warn(`  연결 실패, 다시 시도합니다: ${e instanceof Error ? e.message : e}`);
-      return null;
-    });
-    if (!res) continue;
-    const q = res.headers.get('X-Quota-Remaining');
-    if (q != null) quotaLeft = Number(q);
-    if (res.status === 429 || res.status === 503) {
-      const body = (await res.json().catch(() => ({}))) as {
-        code?: string;
-        retry_at?: string;
-        remaining?: { day?: number; month?: number };
-      };
-      if (body.code === 'QUOTA_EXCEEDED') {
-        throw new QuotaError(
-          `한도를 다 썼습니다 (오늘 남은 ${body.remaining?.day ?? 0}건, 이번 달 남은 ${body.remaining?.month ?? '?'}건).` +
-            (body.retry_at ? ` ${kst(body.retry_at)} 이후에 다시 실행하세요.` : '') +
-            '\n지금까지 받은 응답은 data/.cache에 남아 있어서, 다시 실행하면 남은 것만 요청합니다.',
-        );
-      }
-      const sec = Number(res.headers.get('Retry-After') ?? 60);
-      console.warn(`  ${res.status}: ${sec}초 기다립니다`);
-      await sleep(sec * 1000);
-      continue;
-    }
-    if (!res.ok) throw new Error(`${res.status} ${url.pathname}: ${await res.text()}`);
-    console.log(`  GET ${url.pathname}${q != null ? ` (오늘 남은 한도 ${q})` : ''}`);
-    return (await res.json()) as T;
-  }
-  throw new Error(`여러 번 재시도했지만 실패했습니다: ${url.pathname}`);
 }
 
 // ---- 응답 캐시: 한 번 받은 응답은 다시 요청하지 않습니다 ----
@@ -119,29 +67,6 @@ function questionKeeps(slug: string, name: string) {
   return true;
 }
 
-// ---- API 응답 형식 (docs.md 기준, 쓰는 항목만) ----
-type RunsRes = { runs: { week_start: string; scope: string; status: string }[] };
-type RankingsRes = {
-  week_start: string;
-  rankings: { id: string; slug?: string; name: string; rank: number; previous_rank: number | null }[];
-};
-type ResultsRes = {
-  results: {
-    question: { slug: string; text: string; status: string };
-    week_start: string;
-    models: { model_id: string; name: string }[];
-    responses: {
-      model_id: string;
-      status: string;
-      response_text?: string;
-      entities: { id: string; slug?: string; name: string; rank?: number }[];
-    }[];
-    cells_4w?: { cells: { entity_id: string; mentions: number }[] };
-    entities: { id: string; name: string }[];
-  }[];
-  missing: string[];
-};
-
 async function main() {
   const force = process.argv.includes('--force');
 
@@ -153,7 +78,7 @@ async function main() {
     console.log(`1) 오프라인: data/.cache/${week}에서 다시 만듭니다 (API 호출 없음)`);
   } else {
     console.log('1) 완료된 주 확인');
-    const runs = await api<RunsRes>('/runs', { weeks: '2' });
+    const runs = await getRuns(2);
     const done = runs.runs
       .filter((r) => r.scope === 'national' && r.status === 'completed')
       .sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
@@ -174,13 +99,14 @@ async function main() {
   const rankTodo = CATEGORIES.filter((c) => !cached(`rank-${c.genrank}`));
   const slugTodo = ALL_QUESTION_SLUGS.filter((s) => !cached(`q-${s}`));
   const need = rankTodo.length + slugTodo.length;
-  console.log(`  이번 실행에 필요한 한도: ${need}건 (순위 ${rankTodo.length}, 질문 ${slugTodo.length}) / 오늘 남은 한도: ${quotaLeft ?? '알 수 없음'}`);
+  console.log(`  이번 실행에 필요한 한도: ${need}건 (순위 ${rankTodo.length}, 질문 ${slugTodo.length}) / 오늘 남은 한도: ${quotaLeft() ?? '알 수 없음'}`);
   if (OFFLINE && need > 0) {
     throw new Error(`오프라인 모드인데 캐시에 없는 항목이 ${need}개 있습니다. 온라인으로 sync를 실행하세요.`);
   }
-  if (quotaLeft != null && quotaLeft < need) {
+  const left = quotaLeft();
+  if (left != null && left < need) {
     throw new QuotaError(
-      `오늘 남은 한도(${quotaLeft}건)가 필요한 한도(${need}건)보다 적어서 요청하지 않고 멈춥니다. 한도는 매일 0시(한국 시간)에 다시 채워집니다.`,
+      `오늘 남은 한도(${left}건)가 필요한 한도(${need}건)보다 적어서 요청하지 않고 멈춥니다. 한도는 매일 0시(한국 시간)에 다시 채워집니다.`,
     );
   }
 
@@ -206,7 +132,7 @@ async function main() {
     const key = `rank-${c.genrank}`;
     let res = cached<RankingsRes>(key);
     if (!res) {
-      res = await api<RankingsRes>(`/categories/products-beauty-${c.genrank}/rankings`, { limit: '100', week });
+      res = await getRankings(`products-beauty-${c.genrank}`, week);
       store(key, res);
     }
     const rows = res.rankings
@@ -228,7 +154,7 @@ async function main() {
   const full: Record<string, { category: Category; aiTotal: number; counts: Map<string, number> }> = {};
   for (let i = 0; i < slugTodo.length; i += 10) {
     const slugs = slugTodo.slice(i, i + 10);
-    const res = await api<ResultsRes>('/questions/results', { slugs: slugs.join(',') });
+    const res = await getQuestionResults(slugs);
     if (res.missing?.length) console.warn(`  없는 질문: ${res.missing.join(', ')}`);
     for (const r of res.results) store(`q-${r.question.slug}`, r);
   }

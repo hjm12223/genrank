@@ -9,30 +9,15 @@ import { benefitsOf, FACTS_CHECKED_AT, type Fact } from '@/lib/benefits';
 import { categoryLabel, shoppingUrl, SKIN_LABEL } from '@/lib/config';
 import { ingredientGroups, productFacts, type IngredientSheet, type ShelfItem } from '@/lib/detail';
 import { genrankEntityUrl } from '@/lib/genrank-links';
-import type { Catalog, Profile, QuoteFile, SavedItem } from '@/lib/types';
+import type { Catalog, Profile, SavedItem } from '@/lib/types';
 import { todayLocal, usage, usageText } from '@/lib/usage';
 import { weekText } from '@/lib/week';
 import { QuoteList } from './Quotes';
+import { QuoteStatus, useQuotes } from './QuoteStatus';
 import { GoalBulbs } from './SkinMap';
 
 const catalog = rawCatalog as Catalog;
 const sheets = rawIngredients.products as Record<string, IngredientSheet>;
-
-function useQuoteFile(slug?: string) {
-  const [state, setState] = useState<{ slug: string; file: QuoteFile | null } | null>(null);
-  useEffect(() => {
-    if (!slug) return;
-    let live = true;
-    fetch(`/quotes/${slug}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<QuoteFile>) : null))
-      .then((f) => live && setState({ slug, file: f?.week === catalog.weekStart ? f : null }))
-      .catch(() => live && setState({ slug, file: null }));
-    return () => {
-      live = false;
-    };
-  }, [slug]);
-  return state?.slug === slug ? (state?.file ?? null) : null;
-}
 
 function Ingredients({ item }: { item: ShelfItem }) {
   const sheet = sheets[item.productId];
@@ -196,7 +181,7 @@ export function ProductDetail({
 }) {
   const { questions, rank } = productFacts(catalog, item.productId);
   const best = questions[0];
-  const quotes = useQuoteFile(best?.slug);
+  const quotes = useQuotes(best?.slug, catalog.weekStart);
   const sheet = sheets[item.productId];
   const own = saved?.status === 'own';
   const left = own ? usage(saved, todayLocal()) : null;
@@ -275,7 +260,7 @@ export function ProductDetail({
         ) : (
           <p className="pd-none">이번 주에 모은 질문의 답에는 나오지 않았어요.</p>
         )}
-        {quotes && <QuoteList key={item.productId} file={quotes} items={[item]} />}
+        {quotes && (quotes.file ? <QuoteList key={item.productId} file={quotes.file} items={[item]} /> : <QuoteStatus state={quotes} />)}
       </section>
 
       <button className="btn wide" onClick={onBrowse}>

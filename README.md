@@ -8,13 +8,61 @@
 |---|---|
 | 배포 주소 | https://genrank-rosy.vercel.app |
 | GitHub 커밋 | [main의 최신 커밋](https://github.com/hjm12223/genrank/commits/main) |
-| 시연 영상 | (YouTube에 공개한 뒤 적기) |
+| 시연 영상 | https://www.youtube.com/watch?v=JRD2C-bhxac |
 
 ![첫 화면에서 바로 확인: 살 선크림과 가진 선크림이 같은 질문의 답이라 '있는 것부터 쓰기'](docs/screens/check.png)
 
 ![이번 주 발견: 종류마다 겹치는 비율](docs/screens/overlap.png)
 
 ![제품 상세: 화장대에서 그 제품이 확대되고, 도움이 될 수 있는 고민과 성분이 나옴](docs/screens/vanity-3d.png)
+
+## 실행
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm run build && npm start
+npm test             # 선반 8칸 × 탭 4개 × 모든 프로필 조합(992개), 비교, 루틴, 공유, 발견, 사기 전 확인 규칙, 원문과 AI 수, 개봉일과 달력
+npm run check-key    # 저장소에 API 키가 없는지 확인
+```
+
+공유 그림, sitemap, robots.txt의 주소는 Vercel의 대표 주소로 자동으로 맞춰집니다(`lib/site.ts`). 다른 주소를 쓰려면 환경 변수 `NEXT_PUBLIC_SITE_URL`에 넣습니다.
+
+## 사용한 GenRank.com API
+
+주소는 `https://www.genrank.com/api/v2`이고, 모든 요청에 `language=ko`와 `Authorization: Bearer <GENRANK_API_KEY>`를 붙입니다. 호출하는 코드는 **`lib/genrank-api.ts`** 한 곳에 있고, `scripts/sync.ts`가 불러 `data/catalog.json`을 만듭니다. 브라우저 코드는 API를 부르지 않습니다.
+
+| 경로 | 쓰는 곳 | 쓰는 항목 |
+|---|---|---|
+| `GET https://www.genrank.com/api/v2/runs?language=ko&weeks=2` | 갱신할 주 고르기 | `runs[].week_start`, `status === "completed"`, `scope` |
+| `GET https://www.genrank.com/api/v2/categories/products-beauty-{종류}/rankings?language=ko&limit=100&week={주}` | 핫한, 새로 뜬, 비교 화면의 순위 | `rankings[].id`, `slug`, `name`, `rank`, `previous_rank` |
+| `GET https://www.genrank.com/api/v2/questions/results?language=ko&slugs={질문 slug, 10개씩}` | 맞춤, 가성비, 질문 페이지, 이번 주 발견 | `results[].question`, `models[]`, `responses[].model_id`, `responses[].entities[]`, `responses[].response_text`, `cells_4w.cells[].entity_id`, `mentions` |
+
+- `{종류}`는 `cleansing`, `toner`, `serum`, `moisturizer`, `suncare`, `base-makeup`, `eye-makeup`, `lip` 8개입니다.
+- 질문 slug 28개는 `lib/config.ts`의 `FIT_RULES`(맞춤)와 `VALUE_SLUGS`(가성비)에 있습니다.
+- 한도: `/questions/results`는 질문 1개당 1건으로 셉니다. 한 번 갱신하면 `/runs` 1건, 순위 8건, 질문 28건으로 약 37건입니다. 요청 사이에 7초를 쉬고, 429 응답이 오면 `Retry-After`만큼 기다립니다. 시작 전에 남은 한도(`X-Quota-Remaining`)가 모자라면 요청하지 않고 멈춥니다.
+
+## 빈 결과, 느린 연결, 오류 안내
+
+| 상황 | 화면 |
+|---|---|
+| 답변 원문이 4초 넘게 걸림 | "연결이 느려 답변 원문이 늦어지고 있어요." (`components/QuoteStatus.tsx`) |
+| 답변 원문을 불러오지 못함, 인터넷 끊김, 10초 넘게 걸림 | 판정과 숫자는 그대로 두고 "불러오지 못했어요"와 **다시 불러오기** 버튼 |
+| 답변에서 제품을 말한 문장을 못 찾음 | 숫자는 그대로 보여 주고, 문장을 못 찾았다고 알림 |
+| 화면을 그리다 오류가 남 | "화면을 불러오지 못했어요"와 **다시 시도하기** 버튼 (`app/error.tsx`) |
+| 저장된 값이 깨짐 | 잘못된 항목만 버리고 나머지는 그대로 씀 |
+| 찾는 제품이 이번 주 데이터에 없음 | "검색 결과가 없어요"라고 알리고, 낱말을 줄이거나 종류를 고르게 합니다. '썬크림', 'innisfree'처럼 다르게 적은 이름은 같은 말로 보고 찾습니다. |
+| 탭에 보여 줄 제품이 없음 | 이유를 적은 안내 (예: "아직 가성비 데이터가 없어요. 베이스 제품의 가성비를 묻는 질문이 GenRank에 없어요.") |
+| 딱 맞는 질문이 없음 | "딱 맞는 질문이 없어 일반 질문으로 골랐어요." |
+| 데이터가 2주 넘게 갱신되지 않음 | 위쪽 안내 "새 주 데이터로 아직 갱신되지 않았어요" |
+| 3D를 불러오는 중이거나 8초 넘게 걸림 | "불러오는 중이에요", "연결이 느려 늦어지고 있어요. 아래 버튼으로 먼저 골라도 돼요" |
+| 3D 모델을 받지 못함, 그래픽 메모리 부족, WebGL 없음 | 2D 화장대로 바꾸고 이유를 알림. 기능은 같음 |
+| 공유 링크가 잘림, 이번 주 데이터에 없는 제품 | 알림과 "빠진 제품 N개" 안내 |
+| GenRank API 오류, 한도 초과 (갱신 스크립트) | 남은 한도와 다시 실행할 수 있는 시각(한국 시간)을 출력하고, 받은 응답은 보존 |
+
+화면은 커밋된 `data/catalog.json`만 읽습니다. 그래서 GenRank API가 느리거나 멈춰도 서비스는 그대로 동작합니다.
+
+**API 키**: `.env.local`의 `GENRANK_API_KEY`에만 넣고(`.gitignore`에 포함), 배포 환경에는 넣지 않습니다. `npm run check-key`가 저장소와 빌드 결과에 키가 없는지 확인합니다.
 
 ---
 
@@ -95,20 +143,6 @@
 - AI 수는 GenRank.com이 정리한 제품 이름(`entities`)으로 셉니다. 문장을 못 찾아도 숫자는 줄지 않습니다. 같은 제품이 두 이름으로 나뉜 경우에는 실제보다 적게 셀 수 있습니다.
 - 답변 전문은 싣지 않습니다. 제품을 말한 문장(최대 140자)만 옮기고 전체 답은 GenRank.com 질문 페이지로 연결합니다.
 
-### 사용한 GenRank.com API
-
-주소는 `https://www.genrank.com/api/v2`이고, 모든 요청에 `language=ko`와 `Authorization: Bearer <GENRANK_API_KEY>`를 붙입니다. 호출은 `scripts/sync.ts`에서만 하고, 브라우저 코드는 API를 부르지 않습니다.
-
-| 경로 | 쓰는 곳 | 쓰는 항목 |
-|---|---|---|
-| `GET /runs?language=ko&weeks=2` | 갱신할 주 고르기 | `runs[].week_start`, `status === "completed"`, `scope` |
-| `GET /categories/products-beauty-{종류}/rankings?language=ko&limit=100&week={주}` | 핫한, 새로 뜬, 비교 화면의 순위 | `rankings[].id`, `slug`, `name`, `rank`, `previous_rank` |
-| `GET /questions/results?language=ko&slugs={질문 slug, 10개씩}` | 맞춤, 가성비, 질문 페이지, 이번 주 발견 | `results[].question`, `models[]`, `responses[].model_id`, `responses[].entities[]`, `responses[].response_text`, `cells_4w.cells[].entity_id`, `mentions` |
-
-- `{종류}`는 `cleansing`, `toner`, `serum`, `moisturizer`, `suncare`, `base-makeup`, `eye-makeup`, `lip` 8개입니다.
-- 질문 slug 28개는 `lib/config.ts`의 `FIT_RULES`(맞춤)와 `VALUE_SLUGS`(가성비)에 있습니다.
-- 한도: `/questions/results`는 질문 1개당 1건으로 셉니다. 한 번 갱신하면 `/runs` 1건, 순위 8건, 질문 28건으로 약 37건입니다. 요청 사이에 7초를 쉬고, 429 응답이 오면 `Retry-After`만큼 기다립니다. 시작 전에 남은 한도(`X-Quota-Remaining`)가 모자라면 요청하지 않고 멈춥니다.
-
 ### 데이터 정리
 
 GenRank 목록에는 추천에 그대로 쓰면 안 되는 항목이 섞여 있어서 `data/overrides.json`으로 거릅니다.
@@ -138,36 +172,7 @@ GenRank 목록에는 추천에 그대로 쓰면 안 되는 항목이 섞여 있�
   - 390px 너비에서 가로 스크롤이 없고, 추천은 아래에서 올라오는 창으로 엽니다. 키보드만으로도 쓸 수 있습니다.
   - 휴대폰에서는 화장대만 3D로 두고, 첫 화면의 제품은 사진으로 보여 줍니다.
 
-## 7. 안정성: 화면에서 알리는 상태
-
-| 상황 | 화면 |
-|---|---|
-| 답변 원문을 불러오지 못했거나 문장을 못 찾음 | 숫자는 그대로 보여 주고, 원문이 없다고 알림 |
-| 저장된 값이 깨짐 | 잘못된 항목만 버리고 나머지는 그대로 씀 |
-| 찾는 제품이 이번 주 데이터에 없음 | "검색 결과가 없어요"라고 알리고, 낱말을 줄이거나 종류를 고르게 합니다. '썬크림', 'innisfree'처럼 다르게 적은 이름은 같은 말로 보고 찾습니다. |
-| 탭에 보여 줄 제품이 없음 | 이유를 적은 안내 (예: "아직 가성비 데이터가 없어요. 베이스 제품의 가성비를 묻는 질문이 GenRank에 없어요.") |
-| 딱 맞는 질문이 없음 | "딱 맞는 질문이 없어 일반 질문으로 골랐어요." |
-| 데이터가 2주 넘게 갱신되지 않음 | 위쪽 안내 "새 주 데이터로 아직 갱신되지 않았어요" |
-| 3D를 불러오는 중이거나 8초 넘게 걸림 | "불러오는 중이에요", "연결이 느려 늦어지고 있어요. 아래 버튼으로 먼저 골라도 돼요" |
-| 3D 모델을 받지 못함, 그래픽 메모리 부족, WebGL 없음 | 2D 화장대로 바꾸고 이유를 알림. 기능은 같음 |
-| 공유 링크가 잘림, 이번 주 데이터에 없는 제품 | 알림과 "빠진 제품 N개" 안내 |
-| GenRank API 오류, 한도 초과 (갱신 스크립트) | 남은 한도와 다시 실행할 수 있는 시각(한국 시간)을 출력하고, 받은 응답은 보존 |
-
-화면은 커밋된 `data/catalog.json`만 읽습니다. 그래서 GenRank API가 느리거나 멈춰도 서비스는 그대로 동작합니다.
-
-**API 키**: `.env.local`의 `GENRANK_API_KEY`에만 넣고(`.gitignore`에 포함), 배포 환경에는 넣지 않습니다. `npm run check-key`가 저장소와 빌드 결과에 키가 없는지 확인합니다.
-
-## 실행
-
-```bash
-npm install
-npm run dev          # http://localhost:3000
-npm run build && npm start
-npm test             # 선반 8칸 × 탭 4개 × 모든 프로필 조합(992개), 비교, 루틴, 공유, 발견, 사기 전 확인 규칙, 원문과 AI 수, 개봉일과 달력
-npm run check-key    # 저장소에 API 키가 없는지 확인
-```
-
-공유 그림, sitemap, robots.txt의 주소는 Vercel의 대표 주소로 자동으로 맞춰집니다(`lib/site.ts`). 다른 주소를 쓰려면 환경 변수 `NEXT_PUBLIC_SITE_URL`에 넣습니다.
+## 데이터와 그림 다시 만들기
 
 ### 데이터 갱신
 
@@ -197,6 +202,7 @@ blender -b --factory-startup --python scripts/blender/render_landing.py -- publi
 
 | 파일 | 내용 |
 |---|---|
+| `lib/genrank-api.ts` | GenRank.com API 호출 세 가지 (서버 전용, 키 사용) |
 | `scripts/sync.ts` | GenRank API → `data/catalog.json` (서버 전용, 키 사용), 이번 주 발견 계산 |
 | `data/catalog.json`, `data/overrides.json` | 화면이 읽는 유일한 데이터, 제외와 이름 통일 규칙 |
 | `data/ingredients.json`, `lib/detail.ts` | 출처를 확인한 전성분(직접 추가), 제품 상세와 선반에 놓을 제품 |

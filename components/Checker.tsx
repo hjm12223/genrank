@@ -12,12 +12,13 @@ import { genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { useChecks, useProfile, useSaved } from '@/lib/storage';
 import { todayLocal } from '@/lib/usage';
 import { compareTraits, traitsOf } from '@/lib/traits';
-import type { Catalog, Category, Profile, QuoteFile, SavedItem } from '@/lib/types';
+import type { Catalog, Category, Profile, SavedItem } from '@/lib/types';
 import { weekText } from '@/lib/week';
 import { ProductArt, productTone } from './art/ProductArt';
 import { Opened } from './Opened';
 import type { Answer } from './Vanity3D';
 import { Evidence, QuoteList } from './Quotes';
+import { QuoteStatus, useQuotes } from './QuoteStatus';
 
 const catalog = rawCatalog as Catalog;
 /** 바로 눌러 볼 예시: 많이 사는 네 종류에서, 권하는 가진 제품과 모두 비교할 수 있는 것 가운데 이번 주 가장 많이 꼽힌 제품 */
@@ -143,23 +144,6 @@ function Search({ label, placeholder, category, exclude, onPick, onMissing }: {
   );
 }
 
-/** 판단에 쓴 질문의 원문. 질문 하나(2~5KB)만 받아 옵니다. */
-function useQuotes(slug?: string) {
-  const [state, setState] = useState<{ slug: string; file: QuoteFile | null } | null>(null);
-  useEffect(() => {
-    if (!slug) return;
-    let live = true;
-    fetch(`/quotes/${slug}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<QuoteFile>) : null))
-      .then((f) => live && setState({ slug, file: f?.week === catalog.weekStart ? f : null }))
-      .catch(() => live && setState({ slug, file: null }));
-    return () => {
-      live = false;
-    };
-  }, [slug]);
-  return state?.slug === slug ? state : null;
-}
-
 export function Checker({ saved, setSaved, profile, initial, example, onAnswer }: { /** 판정이 바뀔 때마다 알립니다 (화장대가 함께 반응). 판정이 없으면 null */ onAnswer?: (a: Answer | null) => void; saved: SavedItem[]; setSaved: SetSaved; profile: Profile | null; initial?: Candidate | null; example?: ReactNode }) {
   const [log, setLog] = useChecks();
   const [item, setItem] = useState<Candidate | null>(initial ?? null);
@@ -183,8 +167,8 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
     onAnswer(verdict && askedId ? { key: `${askedId}-${ownId}-${verdict}`, verdict, ownId } : null);
     return () => onAnswer(null);
   }, [onAnswer, verdict, ownId, askedId]);
-  const quotes = useQuotes(result?.evidence?.slug);
-  const ownQuotes = useQuotes(result?.ownEvidence?.slug);
+  const quotes = useQuotes(result?.evidence?.slug, catalog.weekStart);
+  const ownQuotes = useQuotes(result?.ownEvidence?.slug, catalog.weekStart);
   const wanted = !!item && saved.some((s) => s.productId === item.productId && s.status === 'want');
   const history = useMemo(() => recheck(catalog, log, saved, profile, today), [log, saved, profile, today]);
 
@@ -435,7 +419,7 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
                     items={[item, ...(result.evidence.own && result.own ? [result.own] : [])]}
                   />
                 ) : (
-                  <p className="quote-none">{quotes ? '답변 원문을 불러오지 못했어요. 숫자만 보여 드려요.' : '답변 원문을 불러오는 중이에요.'}</p>
+                  quotes && <QuoteStatus state={quotes} />
                 )}
                 <p className="chk-links">
                   <a href={`/q/${result.evidence.slug}`}>AI 답 모아 보기</a>

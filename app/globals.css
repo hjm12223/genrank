@@ -668,6 +668,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .quote figcaption { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 4px; font-size: 0.78rem; line-height: 1.6; color: var(--muted); }
 .quote figcaption b { font-weight: 600; color: var(--ink); }
 .quotes .quote-none, .quote-none { margin: 0 !important; font-size: 0.82rem !important; font-weight: 400 !important; color: var(--muted); }
+.quote-status button { min-height: 32px; margin-left: 8px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .quotes details { display: grid; }
 .quotes summary { cursor: pointer; width: fit-content; min-height: 32px; font-size: 0.84rem; line-height: 32px; color: var(--muted); }
 .quotes summary:hover { color: var(--ink); }
