@@ -239,21 +239,47 @@ function judge(catalog: Catalog, x: Candidate, saved: SavedItem[], profile: Prof
   };
 }
 
-/** 이름으로 제품 찾기. 띄어쓰기와 대소문자를 가리지 않고, 낱말이 모두 들어 있으면 찾습니다. */
+/** 영문으로 찾거나 목록에 영문으로 올라 있어도 같은 브랜드로 봅니다. */
+const BRANDS: [string, string][] = [
+  ['round lab', '라운드랩'], ['dr.?\\s*g', '닥터지'], ['innisfree', '이니스프리'], ['etude( house)?', '에뛰드'], ['torriden', '토리든'], ['anua', '아누아'],
+  ['cosrx', '코스알엑스'], ['laneige', '라네즈'], ['illiyoon', '일리윤'], ['aestura', '에스트라'], ['bioderma', '바이오더마'], ['la roche[- ]?posay', '라로슈포제'],
+  ['cetaphil', '세타필'], ['cerave', '세라비'], ['mediheal', '메디힐'], ['medicube', '메디큐브'], ['beplain', '비플레인'], ['abib', '아비브'], ['missha', '미샤'],
+  ['clio', '클리오'], ['peripera', '페리페라'], ['rom&?nd', '롬앤'], ['hera', '헤라'], ['espoir', '에스쁘아'], ['skin ?1004', '스킨1004'], ['uriage', '유리아쥬'],
+  ['eucerin', '유세린'], ['avene', '아벤느'], ['iope', '아이오페'], ['numbuzin', '넘버즈인'], ['tony ?moly', '토니모리'], ['physiogel', '피지오겔'], ["d['’]?alba", '달바'], ['hince', '힌스'],
+];
+const BRAND_RE = BRANDS.map(([en, ko]) => [new RegExp(`(?<![a-z])${en}(?![a-z])`, 'g'), ` ${ko} `] as const);
+/** 종류를 부르는 다른 말. 이름에 없어도 그 종류의 제품을 찾습니다. */
+const KIND_WORDS: Record<Category, string[]> = {
+  cleansing: ['클렌징', '세안제'],
+  toner: ['토너', '스킨'],
+  serum: ['세럼', '에센스', '앰플'],
+  cream: ['크림', '보습제', '로션'],
+  sun: ['선크림', '선블록', '선스크린', '자외선차단제', 'sunscreen'],
+  base: ['베이스', '베이스메이크업'],
+  eye: ['아이메이크업', '눈화장'],
+  lip: ['립', '립스틱', '립메이크업'],
+};
+/** 소문자로 바꾸고, 영문 브랜드와 '썬/선' 표기를 하나로 맞춥니다. */
+const fold = (text: string) => BRAND_RE.reduce((s, [re, ko]) => s.replace(re, ko), text.toLowerCase()).replace(/썬/g, '선');
+
+/**
+ * 이름으로 제품 찾기. 띄어쓰기, 대소문자, 영문 브랜드, '썬/선' 표기를 가리지 않고, 낱말이 모두 맞으면 찾습니다.
+ * '선크림'처럼 종류를 부르는 말은 이름에 없어도 맞은 것으로 보되, 이름에 있는 제품을 앞에 둡니다.
+ */
 export function searchProducts(catalog: Catalog, text: string, category?: Category, limit = 6): Candidate[] {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = fold(text).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const score = (id: string) => hits(catalog, id)[0]?.aiCount ?? 0;
   return Object.values(catalog.products)
-    .filter((p) => {
-      if (category && p.category !== category) return false;
-      const name = p.name.toLowerCase().replace(/\s+/g, '');
-      return words.every((w) => name.includes(w));
+    .flatMap((p) => {
+      if (category && p.category !== category) return [];
+      const name = fold(p.name).replace(/\s+/g, '');
+      if (!words.every((w) => name.includes(w) || KIND_WORDS[p.category].includes(w))) return [];
+      return [{ productId: p.id, name: p.name, category: p.category, n: score(p.id), named: words.filter((w) => name.includes(w)).length }];
     })
-    .map((p) => ({ productId: p.id, name: p.name, category: p.category, n: score(p.id) }))
-    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ko'))
+    .sort((a, b) => b.named - a.named || b.n - a.n || a.name.localeCompare(b.name, 'ko'))
     .slice(0, limit)
-    .map(({ n: _n, ...p }) => p);
+    .map(({ n: _n, named: _named, ...p }) => p);
 }
 
 /** 종류마다 이번 주 가장 많이 꼽힌 제품 (바로 눌러 볼 예시, 가진 제품 고르기) */
@@ -266,6 +292,13 @@ export function topProducts(catalog: Catalog, category: Category, limit = 4): Ca
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([id]) => ({ productId: id, name: catalog.products[id].name, category }));
+}
+
+/** 가진 제품으로 권할 목록: 많이 꼽힌 순서를 지키되, 살 제품과 비교해 답할 수 있는 것을 앞에 둡니다. */
+export function ownSuggestions(catalog: Catalog, item: Candidate, limit = 3): Candidate[] {
+  const answers = (o: Candidate) => checkPurchase(catalog, item, [{ ...o, status: 'own', savedAt: '' }], null).verdict !== 'unsure';
+  const rows = topProducts(catalog, item.category, 8).filter((p) => p.productId !== item.productId);
+  return [...rows.filter(answers), ...rows.filter((p) => !answers(p))].slice(0, limit);
 }
 
 export type Overlap = { category: Category; label: string; pairs: number; shared: number; ratio: number; questions: string[] };

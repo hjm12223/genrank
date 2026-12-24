@@ -73,3 +73,10 @@ export function productFacts(catalog: Catalog, productId: string) {
     .sort((a, b) => b.aiCount - a.aiCount || b.mentions4w - a.mentions4w);
   return { questions, rank: catalog.ranks?.[productId] ?? null };
 }
+
+/** 화장대 위에 올릴 제품. 판정이 가리킨 제품이 자리 밖이면 마지막 자리에 놓습니다. */
+export function trayItems(saved: SavedItem[], limit: number, ownId?: string): SavedItem[] {
+  const first = saved.slice(0, limit);
+  const extra = saved.slice(limit).find((s) => s.productId === ownId);
+  return extra ? [...first.slice(0, -1), extra] : first;
+}

@@ -14,7 +14,7 @@ export default function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({
           '@type': 'WebApplication',
-          name: '내 화장대',
+          name: '한 겹',
           url: SITE,
           inLanguage: 'ko',
           applicationCategory: 'LifestyleApplication',

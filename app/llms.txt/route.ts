@@ -11,7 +11,7 @@ export const dynamic = 'force-static';
 export function GET() {
   const rows = overlaps(catalog).map((o) => `- ${o.label}: ${o.pairs}쌍 중 ${o.shared}쌍 (${Math.round(o.ratio * 100)}%)`);
   const text = [
-    '# 내 화장대',
+    '# 한 겹',
     '',
     '> 화장품을 사기 전에, 이미 가진 제품과 쓰임이 겹치는지 확인하는 무료 웹앱입니다. 가입이 필요 없습니다.',
     '',

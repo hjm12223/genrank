@@ -1,6 +1,6 @@
 'use client';
 /** 가진 제품의 개봉일과 남은 기간, 달력에 넣기. 계산은 lib/usage.ts에 있습니다. */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarPlus } from '@phosphor-icons/react';
 import { MONTH_OPTIONS, dateText, defaultMonths, googleCalendarUrl, icsFor, parseYmd, todayLocal, usage, usageText, type Usage } from '@/lib/usage';
 import type { SavedItem } from '@/lib/types';
@@ -23,6 +23,18 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
   const today = todayLocal();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(item.openedAt ?? '');
+  const root = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  /** 열고 닫을 때 누른 버튼이 사라지므로, 포커스를 새로 나온 칸이나 버튼으로 옮깁니다. */
+  const toggle = (next: boolean) => {
+    moved.current = true;
+    setOpen(next);
+  };
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    (open ? root.current : root.current?.querySelector<HTMLElement>('[data-open]'))?.focus({ preventScroll: true });
+  }, [open]);
   const u = usage(item, today);
   const future = !!parseYmd(draft) && draft > today;
 
@@ -33,7 +45,7 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
 
   if (!open)
     return (
-      <div className={`opened ${u?.state ?? ''}`}>
+      <div ref={root} className={`opened ${u?.state ?? ''}`}>
         {u ? (
           <>
             <p>
@@ -50,12 +62,12 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
                   </a>
                 </>
               )}
-              <button onClick={() => setOpen(true)}>개봉일 고치기</button>
+              <button data-open onClick={() => toggle(true)}>개봉일 고치기</button>
             </div>
           </>
         ) : (
           <div className="opened-actions">
-            <button onClick={() => setOpen(true)} aria-label={`${item.name} 개봉일 넣기`}>
+            <button data-open onClick={() => toggle(true)} aria-label={`${item.name} 개봉일 넣기`}>
               <CalendarPlus size={15} weight="bold" aria-hidden /> 언제 열었어요? 개봉일 넣기
             </button>
           </div>
@@ -64,7 +76,7 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
     );
 
   return (
-    <div className="opened form" role="group" aria-label={`${item.name} 개봉일`}>
+    <div ref={root} tabIndex={-1} className="opened form" role="group" aria-label={`${item.name} 개봉일`}>
       <div className="opened-fields">
         <label htmlFor={`${id}-d`}>
           개봉일
@@ -91,7 +103,7 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
         {future ? '오늘보다 뒤의 날짜는 넣을 수 없어요.' : '뚜껑 열린 용기 그림 옆의 숫자(12M이면 12개월)를 골라 주세요. 포장에 적힌 사용기한이 더 빠르면 그 날짜를 따르세요.'}
       </p>
       <div className="opened-actions">
-        <button className="done" onClick={() => setOpen(false)}>
+        <button className="done" onClick={() => toggle(false)}>
           다 됐어요
         </button>
         {item.openedAt && (
@@ -99,7 +111,7 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
             onClick={() => {
               setDraft('');
               onChange({ openedAt: undefined, months: undefined });
-              setOpen(false);
+              toggle(false);
             }}
           >
             개봉일 지우기

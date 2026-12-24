@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   const o = overlaps(catalog as Catalog).find((x) => x.category === category);
   const fact = o ? `${o.pairs}쌍 중 ${o.shared}쌍이 겹쳐요` : '가진 것부터 확인해요';
   return {
-    title: `${label}, 하나 더 사도 될까? ${fact} | 내 화장대`,
+    title: `${label}, 하나 더 사도 될까? ${fact} | 한 겹`,
     description: `이번 주 AI 2곳 이상이 꼽은 ${label} 제품을 둘씩 짝지어, 같은 질문의 답인지 셌어요. 사려는 ${label} 제품이 가진 것과 겹치는지도 바로 확인해요. ${(catalog as Catalog).weekStart} 주 GenRank.com 데이터 기준.`,
     alternates: { canonical: `/c/${category}` },
   };

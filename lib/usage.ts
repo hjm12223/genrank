@@ -85,7 +85,7 @@ function fold(line: string) {
 }
 const title = (name: string) => `${name} 권장 사용 기간 끝`;
 const detail = (item: SavedItem, u: Usage) =>
-  `${dateText(item.openedAt!)}에 개봉, ${u.months}개월 기준${u.guessed ? ' (참고값, 용기 표시를 먼저 확인하세요)' : ''}. 내 화장대에서 만든 일정이에요.`;
+  `${dateText(item.openedAt!)}에 개봉, ${u.months}개월 기준${u.guessed ? ' (참고값, 용기 표시를 먼저 확인하세요)' : ''}. 한 겹에서 만든 일정이에요.`;
 
 /** 하루 종일 일정. 끝나는 날(DTEND)은 포함되지 않으므로 다음 날을 적습니다. */
 export function icsFor(item: SavedItem, u: Usage, now = new Date()) {

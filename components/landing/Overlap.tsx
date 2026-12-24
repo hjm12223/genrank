@@ -13,7 +13,7 @@ export type OverlapRow = { category: Category; label: string; pairs: number; sha
 
 /** 판 하나의 너비 (장면 너비의 %) */
 const PANE = 44;
-const spring = { type: 'spring', stiffness: 90, damping: 17 } as const;
+const spring = { type: 'spring', duration: 0.7, bounce: 0.1 } as const;
 
 function CountUp({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -76,10 +76,10 @@ export function OverlapStage({ rows, lead }: { rows: OverlapRow[]; lead: Categor
                   className="l-meet-art"
                   // 넓은 제품(크림)은 너비에, 나머지는 높이에 맞춥니다
                   style={{ width: `${Math.min(78, 92 * cutoutRatio(row.category))}%` }}
-                  initial={{ opacity: 0, y: -28 }}
+                  initial={{ opacity: 0, y: -16 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 14 }}
-                  transition={{ duration: 0.35 }}
+                  exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
+                  transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
                 >
                   <Cutout category={row.category} sizes="240px" />
                 </motion.div>

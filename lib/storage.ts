@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isCategory } from './config';
 import { parseYmd, isMonths } from './usage';
-import type { CheckLog, Profile, SavedItem } from './types';
+import type { CheckLog, Help, Profile, SavedItem } from './types';
 
 /* 저장된 값이 깨졌거나 예전 형식이어도 화면이 멈추지 않게, 잘못된 항목만 버립니다. */
 type Obj = Record<string, unknown>;
@@ -10,12 +10,19 @@ const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.i
 const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0;
 const isItem = (x: unknown): x is Obj => isObj(x) && isStr(x.productId) && isStr(x.name) && isStr(x.category) && isCategory(x.category);
 
+const HELPS: Help[] = ['water', 'barrier', 'calm', 'spot', 'oil', 'uv'];
 export function parseProfile(x: unknown): Profile | null {
   return isObj(x) &&
     ['dry', 'oily', 'sens'].includes(x.skin as string) &&
     ['water', 'pore', 'spot', 'firm', 'calm'].includes(x.concern as string) &&
     ['fit', 'value'].includes(x.first as string)
-    ? (x as Profile)
+    ? {
+        skin: x.skin as Profile['skin'],
+        concern: x.concern as Profile['concern'],
+        first: x.first as Profile['first'],
+        ...(Array.isArray(x.wants) ? { wants: HELPS.filter((h) => (x.wants as unknown[]).includes(h)) } : {}),
+        ...(x.noScent === true ? { noScent: true } : {}),
+      }
     : null;
 }
 export function parseSaved(x: unknown): SavedItem[] {

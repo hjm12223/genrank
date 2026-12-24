@@ -1,17 +1,19 @@
 'use client';
 /** 화장대에서 제품을 눌러 확대했을 때 옆에 나오는 상세: 성분표, 순위, AI가 꼽은 질문과 원문 */
 import { useEffect, useState, type RefObject } from 'react';
-import { ArrowLeft, ArrowSquareOut, BagSimple, CheckCircle, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowSquareOut, BagSimple, CheckCircle, MagnifyingGlass, Warning } from '@phosphor-icons/react';
 import rawCatalog from '@/data/catalog.json';
 import rawIngredients from '@/data/ingredients.json';
 import { isCustom } from '@/lib/check';
-import { categoryLabel, shoppingUrl } from '@/lib/config';
+import { benefitsOf, FACTS_CHECKED_AT, type Fact } from '@/lib/benefits';
+import { categoryLabel, shoppingUrl, SKIN_LABEL } from '@/lib/config';
 import { ingredientGroups, productFacts, type IngredientSheet, type ShelfItem } from '@/lib/detail';
 import { genrankEntityUrl } from '@/lib/genrank-links';
-import type { Catalog, QuoteFile, SavedItem } from '@/lib/types';
+import type { Catalog, Profile, QuoteFile, SavedItem } from '@/lib/types';
 import { todayLocal, usage, usageText } from '@/lib/usage';
 import { weekText } from '@/lib/week';
 import { QuoteList } from './Quotes';
+import { GoalBulbs } from './SkinMap';
 
 const catalog = rawCatalog as Catalog;
 const sheets = rawIngredients.products as Record<string, IngredientSheet>;
@@ -54,6 +56,8 @@ function Ingredients({ item }: { item: ShelfItem }) {
       <h3 id="pd-ing">
         성분표 <span>{sheet.items.length}개</span>
       </h3>
+      <details className="pd-all">
+        <summary>전성분 모두 보기</summary>
       {groups.length > 0 && (
         <dl className="pd-groups">
           {groups.map((g) => (
@@ -64,8 +68,6 @@ function Ingredients({ item }: { item: ShelfItem }) {
           ))}
         </dl>
       )}
-      <details className="pd-all">
-        <summary>전성분 모두 보기</summary>
         <ol>
           {sheet.items.map((i) => (
             <li key={i}>{i}</li>
@@ -84,10 +86,99 @@ function Ingredients({ item }: { item: ShelfItem }) {
   );
 }
 
+function FactSources({ fact }: { fact: Fact }) {
+  return (
+    <span className="pd-fact-src">
+      출처:{' '}
+      {fact.sources.map((s, i) => (
+        <span key={s.url}>
+          {i > 0 && ', '}
+          <a href={s.url} target="_blank" rel="noopener noreferrer">
+            {s.title}
+          </a>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** 성분 연구로 본, 이 제품이 도움이 될 수 있는 때와 피부 */
+function Benefits({ item, profile, onEditProfile }: { item: ShelfItem; profile: Profile | null; onEditProfile: () => void }) {
+  const sheet = sheets[item.productId];
+  if (!sheet) return null;
+  const b = benefitsOf(sheet.items, item.category);
+  const goals = new Set<string>(profile ? [profile.concern, ...(profile.wants ?? [])] : []);
+  const [y, m, d] = FACTS_CHECKED_AT.split('-').map(Number);
+  return (
+    <section className="pd-sec" aria-labelledby="pd-help">
+      <h3 id="pd-help">이럴 때 도움이 될 수 있어요</h3>
+      <GoalBulbs benefits={b} profile={profile} onEdit={onEditProfile} />
+      {b.helps.length > 0 ? (
+        <dl className="pd-groups">
+          {b.helps.map((h) => (
+            <div key={h.id} className={goals.has(h.id) ? 'mine' : ''}>
+              <dt>{h.label}</dt>
+              <dd>{h.by.join(', ')}</dd>
+            </div>
+          ))}
+          {b.skins.length > 0 && (
+            <div>
+              <dt>맞는 피부</dt>
+              <dd>
+                {b.skins.map((s) => SKIN_LABEL[s]).join(', ')}
+                {profile && b.skins.includes(profile.skin) && <b className="pd-same"> 내 피부 타입이에요</b>}
+              </dd>
+            </div>
+          )}
+        </dl>
+      ) : (
+        <p className="pd-none">
+          {b.applies
+            ? '효과를 확인한 성분을 찾지 못했어요. 효과가 없다는 뜻은 아니에요.'
+            : `성분 연구는 얼굴에 바르고 두는 제품으로 한 것이 대부분이라, ${categoryLabel(item.category)} 제품에는 적용하지 않았어요.`}
+        </p>
+      )}
+      {b.cautions.map((c) => (
+        <div key={c.id} className="pd-care">
+          <p>
+            <Warning size={18} weight="fill" aria-hidden /> {profile?.noScent && c.id === 'fragrance' ? '피하고 싶다고 한 향 성분이 들어 있어요.' : c.text}
+          </p>
+          <p className="pd-src">
+            {c.limit} <FactSources fact={c} />
+          </p>
+        </div>
+      ))}
+      {b.facts.length > 0 && (
+        <>
+          <details className="pd-all">
+            <summary>성분별 근거 보기</summary>
+            <ul className="pd-why">
+              {b.facts.map((f) => (
+                <li key={f.id}>
+                  <b>{f.label}</b>
+                  <p>{f.text}</p>
+                  <p className="pd-src">
+                    {f.limit} <FactSources fact={f} />
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <p className="pd-src">
+            이 제품이 아니라 성분을 다룬 연구예요({y}년 {m}월 {d}일 확인). 제품에 얼마나 들었는지는 알 수 없고, 사람마다 다를 수 있어요. 사기 전 판정에는 쓰지 않아요.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ProductDetail({
   headingRef,
   item,
   saved,
+  profile,
+  onEditProfile,
   onBack,
   onBrowse,
   onCheck,
@@ -96,6 +187,8 @@ export function ProductDetail({
   headingRef: RefObject<HTMLHeadingElement | null>;
   item: ShelfItem;
   saved: SavedItem | undefined;
+  profile: Profile | null;
+  onEditProfile: () => void;
   onBack: () => void;
   onBrowse: () => void;
   onCheck: () => void;
@@ -124,10 +217,10 @@ export function ProductDetail({
       <button className="pd-back" onClick={onBack}>
         <ArrowLeft size={16} weight="bold" aria-hidden /> 화장대 전체 보기
       </button>
-      <p className="pd-kicker">{own ? '가지고 있어요' : saved ? '살 거예요' : `${best ? '이번 주 AI가 꼽은' : rank ? '분야 순위에 오른' : '목록에 없는'} ${categoryLabel(item.category)}`}</p>
       <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
         {item.name}
       </h2>
+      <p className="pd-status">{own ? '가지고 있어요' : saved ? '살 거예요' : `${best ? '이번 주 AI가 꼽은' : rank ? '분야 순위에 오른' : '목록에 없는'} ${categoryLabel(item.category)}`}</p>
       <dl className="pd-facts">
         {facts.map(([k, v]) => (
           <div key={k}>
@@ -163,6 +256,7 @@ export function ProductDetail({
         )}
       </div>
 
+      <Benefits key={`help-${item.productId}`} item={item} profile={profile} onEditProfile={onEditProfile} />
       <Ingredients key={item.productId} item={item} />
 
       <section className="pd-sec" aria-labelledby="pd-ai">

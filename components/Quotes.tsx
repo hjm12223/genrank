@@ -43,6 +43,24 @@ export function Counts({ item, own, evidence }: { item?: string; own?: string; e
   );
 }
 
+/** 판단에 쓴 질문과 꼽은 AI 수. 쓰임이 다르다고 본 때는 두 제품이 꼽힌 질문을 따로 보여 줍니다. */
+export function Evidence({ item, result }: { item: string; result: CheckResult }) {
+  const { evidence, ownEvidence, own } = result;
+  if (!evidence) return null;
+  return (
+    <>
+      <p className="chk-asked">‘{evidence.text}’</p>
+      <Counts item={item} own={ownEvidence ? undefined : own?.name} evidence={evidence} />
+      {ownEvidence && own && (
+        <>
+          <p className="chk-asked">‘{ownEvidence.text}’</p>
+          <Counts own={own.name} evidence={{ aiTotal: ownEvidence.aiTotal, candidate: 0, own: ownEvidence.aiCount, both: null }} />
+        </>
+      )}
+    </>
+  );
+}
+
 export function Quote({ line, name }: { line: QuoteLine; name?: string }) {
   if (!line.q)
     return (

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import catalog from '../data/catalog.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
-import { addOwned, checkPurchase, customItem, overlaps, recheck, sameLine, searchProducts, topProducts } from '../lib/check';
+import { addOwned, checkPurchase, customItem, overlaps, ownSuggestions, recheck, sameLine, searchProducts, topProducts } from '../lib/check';
 import { CATEGORY_IDS } from '../lib/config';
 import { decodeShare, encodeShare } from '../lib/share';
 import type { Catalog, Category, QuoteFile, SavedItem } from '../lib/types';
@@ -125,5 +125,20 @@ for (const [a, b] of [['닥터지 레드 블레미쉬 클리어 수딩 크림', 
 const name = topProducts(c, 'cream', 1)[0].name;
 assert.equal(searchProducts(c, name)[0]?.name, name);
 assert.deepEqual(searchProducts(c, '없는제품이름zzz'), []);
+// 다르게 적어도 찾음: 썬/선, 영문 브랜드, 종류를 부르는 말
+assert.deepEqual(searchProducts(c, '썬크림'), searchProducts(c, '선크림'));
+assert.ok(searchProducts(c, '썬크림').length > 0);
+for (const [en, ko] of [['innisfree', '이니스프리'], ['Round Lab', '라운드랩'], ['Dr.G', '닥터지'], ['cosrx', '코스알엑스']]) {
+  assert.ok(searchProducts(c, en).length > 0, en);
+  assert.deepEqual(searchProducts(c, en), searchProducts(c, ko), en);
+}
+assert.ok(searchProducts(c, '닥터지 선크림').every((p) => p.category === 'sun'));
+assert.ok(searchProducts(c, '립스틱').length > 1);
+// 권하는 순서: 비교할 수 있는 제품이 비교할 수 없는 제품보다 앞
+for (const cat of CATEGORY_IDS) {
+  const item = topProducts(c, cat, 1)[0];
+  const can = ownSuggestions(c, item, 8).map((o) => checkPurchase(c, item, [{ ...o, status: 'own', savedAt: '' }], null).verdict !== 'unsure');
+  assert.deepEqual(can, [...can].sort((a, b) => Number(b) - Number(a)), cat);
+}
 for (const o of overlaps(c)) assert.ok(o.ratio >= 0 && o.ratio <= 1);
 console.log(`ok: 사기 전 확인 규칙, 실제 데이터 조합 ${n}개, 원문 문장 ${quoted}개`);

@@ -1,0 +1,132 @@
+{
+  "_doc": "성분이 어떤 때, 어떤 피부에 도움이 되는지. 논문이나 피부과 학회 글에서 직접 확인한 것만 넣습니다. names는 전성분에 적힌 이름과 똑같아야 합니다. skins와 helps는 출처가 말한 범위만 씁니다. checkedAt은 원문을 확인한 날입니다.",
+  "checkedAt": "2026-12-24",
+  "facts": [
+    {
+      "id": "glycerin",
+      "label": "글리세린",
+      "names": ["글리세린"],
+      "helps": ["water"],
+      "skins": ["dry"],
+      "text": "피부 겉층으로 물을 끌어와 촉촉하게 해요.",
+      "limit": "글리세린 5%와 히알루론산 1%를 함께 넣은 제품은 24시간 뒤에도 수분이 더 많았어요. 한 성분만의 효과는 아니에요.",
+      "sources": [
+        { "title": "Moisturizers: The Slippery Road", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4885180/" },
+        { "title": "히알루론산 1%, 글리세린 5% 제품의 24시간 보습 시험", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5560567/" }
+      ]
+    },
+    {
+      "id": "hyaluronic",
+      "label": "히알루론산",
+      "names": ["소듐하이알루로네이트", "하이드롤라이즈드하이알루로닉애씨드", "소듐아세틸레이티드하이알루로네이트", "소듐하이알루로네이트크로스폴리머", "하이드롤라이즈드소듐하이알루로네이트"],
+      "helps": ["water"],
+      "skins": ["dry"],
+      "text": "물을 붙잡는 힘이 커서 수분을 채워 줘요.",
+      "limit": "글리세린과 함께 넣은 제품으로 시험했어요.",
+      "sources": [
+        { "title": "Overview of popular cosmeceuticals in dermatology", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10988741/" },
+        { "title": "히알루론산 1%, 글리세린 5% 제품의 24시간 보습 시험", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5560567/" }
+      ]
+    },
+    {
+      "id": "panthenol",
+      "label": "판테놀",
+      "names": ["판테놀"],
+      "helps": ["water", "barrier", "calm"],
+      "skins": ["dry", "sens"],
+      "text": "수분을 채우고 피부 장벽을 도와, 자극받은 피부에 자주 써요.",
+      "limit": "건조하고 민감한 피부에서 수분이 늘고 붉은기가 줄었지만, 판테놀을 넣은 마스크 제품으로 한 시험이에요. 화장품 회사가 참여한 연구예요.",
+      "sources": [
+        { "title": "Topical use of dexpanthenol: a 70th anniversary article", "url": "https://pubmed.ncbi.nlm.nih.gov/28503966/" },
+        { "title": "피부 타입별 판테놀 마스크 시험 (177명)", "url": "https://pubmed.ncbi.nlm.nih.gov/38366684/" }
+      ]
+    },
+    {
+      "id": "ceramide",
+      "label": "세라마이드",
+      "names": ["세라마이드엔피"],
+      "helps": ["barrier", "water"],
+      "skins": ["dry"],
+      "text": "피부 장벽을 이루는 지질이에요. 건조한 피부와 약해진 장벽에 도움이 될 수 있어요.",
+      "limit": "연구 12편을 모은 결과예요. 더 큰 시험이 필요하다고 해요.",
+      "sources": [{ "title": "세라마이드 제품의 수분과 장벽 개선: 문헌 검토", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9293121/" }]
+    },
+    {
+      "id": "niacinamide",
+      "label": "나이아신아마이드",
+      "names": ["나이아신아마이드"],
+      "helps": ["spot", "oil"],
+      "skins": [],
+      "text": "색소가 피부 겉으로 옮겨 가는 것을 줄여 잡티를 옅게 하고, 피지를 줄여 줘요.",
+      "limit": "잡티는 5%, 피지는 2%를 넣은 제품으로 시험했어요. 이보다 적게 들었으면 효과가 작을 수 있어요.",
+      "sources": [
+        { "title": "나이아신아마이드와 색소 침착 시험", "url": "https://pubmed.ncbi.nlm.nih.gov/12100180/" },
+        { "title": "나이아신아마이드 2%와 피지 시험", "url": "https://pubmed.ncbi.nlm.nih.gov/16766489/" }
+      ]
+    },
+    {
+      "id": "centella",
+      "label": "병풀",
+      "names": ["병풀추출물", "마데카소사이드", "마데카식애씨드"],
+      "helps": ["calm", "water"],
+      "skins": [],
+      "text": "자극에 덜 민감해지게 돕고 수분을 늘려 줘요.",
+      "limit": "병풀추출물 5%를 넣은 제품으로 4주 동안 한 작은 시험이에요.",
+      "sources": [{ "title": "병풀추출물 화장품의 보습과 항염 시험", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4852572/" }]
+    },
+    {
+      "id": "allantoin",
+      "label": "알란토인",
+      "names": ["알란토인"],
+      "helps": ["calm"],
+      "skins": [],
+      "text": "건조하고 자극받은 피부를 달래는 데 자주 써요.",
+      "limit": "보습 효과를 뒷받침하는 연구는 모자라다는 지적도 있어요.",
+      "sources": [
+        { "title": "Overview of popular cosmeceuticals in dermatology", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10988741/" },
+        { "title": "Moisturizers: The Slippery Road", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4885180/" }
+      ]
+    },
+    {
+      "id": "squalane",
+      "label": "스쿠알란",
+      "names": ["스쿠알란"],
+      "helps": ["water"],
+      "skins": ["dry", "sens"],
+      "text": "번들거림이 적은 보습 오일이에요. 모공을 잘 막지 않고 민감한 피부에도 순한 편이에요.",
+      "limit": "여러 보습 성분을 정리한 글의 설명이고, 따로 비교한 시험은 아니에요.",
+      "sources": [{ "title": "Moisturizers: The Slippery Road", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4885180/" }]
+    },
+    {
+      "id": "ectoin",
+      "label": "엑토인",
+      "names": ["엑토인"],
+      "helps": ["water", "calm"],
+      "skins": ["dry"],
+      "text": "건조함과 그로 인한 가려움을 줄여 줘요.",
+      "limit": "5.5~7%를 넣은 크림으로, 주로 아토피 피부에서 시험했어요. 근거 수준은 낮은 편이에요.",
+      "sources": [{ "title": "엑토인 크림: 체계적 문헌 검토", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8850511/" }]
+    },
+    {
+      "id": "zinc-oxide",
+      "label": "징크옥사이드",
+      "names": ["징크옥사이드"],
+      "helps": ["uv"],
+      "skins": ["sens"],
+      "text": "자외선을 막는 무기 성분이에요. 피부과 의사들은 민감한 피부에 이런 선크림을 권해요.",
+      "limit": "다른 자외선 차단 성분이 함께 들어 있을 수 있어요.",
+      "sources": [{ "title": "미국피부과학회(AAD): 선크림 표시 읽는 법", "url": "https://www.aad.org/public/everyday-care/sun-protection/shade-clothing-sunscreen/understand-sunscreen-labels" }]
+    }
+  ],
+  "cautions": [
+    {
+      "id": "fragrance",
+      "label": "향 성분",
+      "names": ["향료", "리모넨", "리날룰", "라벤더오일", "라반딘오일", "센티드제라늄꽃오일", "레몬껍질오일", "멕시칸주니퍼오일"],
+      "skins": ["sens"],
+      "text": "향 성분이 들어 있어요. 민감한 피부이거나 향에 알레르기가 있으면 먼저 조금만 발라 보세요.",
+      "limit": "피부과 환자 821명의 검사에서 리모넨과 리날룰이 산화된 물질에 각각 9.4%, 11.7%가 반응했어요. 일반 사용자의 비율은 아니에요.",
+      "sources": [{ "title": "리모넨, 리날룰 과산화물 접촉 알레르기 검사", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6587870/" }]
+    }
+  ]
+}

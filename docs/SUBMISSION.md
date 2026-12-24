@@ -12,27 +12,37 @@
 - [x] GenRank.com API를 쓴다
 - [x] 화면에 “출처: GenRank.com”이 보인다
 
-## 시연 영상 (약 40초)
+## 시연 영상 (약 39초)
 
-말로 설명하지 않아도 무엇을 하는지 보이게 찍습니다. 첫 장면에서 바로 질문을 던집니다.
+영상은 `video/hangyeop-demo.mp4`입니다(git에는 넣지 않음). 화면이나 데이터가 바뀌면 다시 만듭니다.
+
+```bash
+npm run build && npx next start -p 3107        # 다른 터미널에서 켜 두기
+node scripts/video/record.mjs video/work       # 실제 화면을 눌러 가며 촬영
+python scripts/video/compose.py video/work     # 장면, 확대, 자막을 엮어 frames/ 만들기
+python scripts/video/narrate.py video/work    # 나레이션 만들기 (환경 변수 GEMINI_API_KEY 필요)
+python scripts/video/sound.py video/work         # 배경음악과 효과음 sound.wav 만들기
+ffmpeg -framerate 30 -i video/work/frames/f_%05d.jpg -i video/work/sound.wav -af loudnorm=I=-14:TP=-1.5 -ar 48000 -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart video/hangyeop-demo.mp4
+ffmpeg -i video/hangyeop-demo.mp4 -vn video/work/final.wav
+python scripts/video/subtitles.py video/work/final.wav video/hangyeop-demo.ko.srt video/work/voice.json   # 위스퍼로 확인한 자막 (먼저 pip install faster-whisper)
+```
 
 | 시간 | 화면 | 자막 |
 |---|---|---|
 | 0~4초 | 첫 화면 “이 화장품, 사도 될까요?” | 선크림, 하나 더 살까 고민된다면 |
-| 4~9초 | ‘선크림’을 검색해 **라운드랩 자작나무 수분 선크림** 고르기 | 사려는 제품을 고르고 |
-| 9~13초 | 가진 것으로 **닥터지 그린 마일드 업 선 플러스** 누르기 | 집에 있는 걸 알려 주면 |
-| 13~22초 | “있는 것부터 쓰기”, 꼽은 AI 수, AI가 두 제품에 붙인 말 | AI 답에서 겹치는지 찾아 줘요 |
-| 22~27초 | ‘다 썼어요’를 눌러 “사도 돼요”로 바뀌는 장면 | 다 쓰면 답도 바뀌어요 |
-| 27~35초 | 화장대에서 세럼을 눌러 확대, 성분표 | 누르면 성분까지 |
-| 35~40초 | 종류마다 겹치는 비율, 마지막에 주소 | 출처: GenRank.com |
+| 4~8초 | 라운드랩 자작나무 수분 선크림 검색 | 사려는 제품을 고르고 |
+| 8~10초 | 닥터지 그린 마일드 업 선 플러스 고르기 | 집에 있는 걸 알려 주면 |
+| 10~15초 | “있는 것부터 쓰기” | 겹치는지 바로 답해 줘요 |
+| 15~22초 | 꼽은 AI 수, AI가 한 말, GenRank.com 링크 확대 | 근거는 GenRank.com이 모은 AI 6곳의 답 |
+| 22~28초 | ‘다 썼어요’를 누르면 “사도 돼요” | 다 쓰면 답도 바뀌어요 |
+| 28~33초 | 내 고민을 맡은 제품 | 내 고민을 맡은 제품도 한눈에 |
+| 33~39초 | 「한 겹」 로고, 주소 | 겹치는 화장품은 덜고, 한 겹만 |
 
-**찍을 때 주의할 점**
-
-- 위에 적은 제품으로 찍어 주세요. AI가 적게 꼽은 제품은 “아직 비교할 수 없어요”가 나올 수 있습니다.
-- 새 주 데이터가 들어오면 답이 달라질 수 있습니다. 찍기 직전에 같은 순서로 한 번 눌러 보세요.
-- 담아 둔 제품이 남아 있으면 화면이 달라집니다. 시크릿 창에서 찍으면 깨끗하게 시작합니다.
-- 컴퓨터의 배포 주소에서 찍어 주세요. 개발 서버에서는 왼쪽 아래에 개발용 버튼이 보입니다.
-- YouTube에 **공개**로 올립니다.
+- 새 주 데이터가 들어오면 판정과 숫자가 달라질 수 있습니다. 다시 찍기 전에 화면과 맞는지 확인합니다.
+- YouTube에 올릴 때 `video/hangyeop-demo.ko.srt`를 한국어 자막으로 함께 올립니다.
+- 나레이션은 Google Gemini 3.8 Flash TTS의 AI 음성(ko-kr-storyteller-4)입니다. 읽을 때마다 조금씩 달라서, 고른 음성을 `video/voice/`에 두었습니다. 다시 엮을 때는 이 폴더를 `video/work/voice/`로 복사하면 됩니다. 영상 마지막 화면과 YouTube 설명에 AI 음성이라고 적습니다. 대본은 `scripts/video/narrate.py`에 있습니다.
+- 음악과 효과음은 `scripts/video/sound.py`가 계산으로 만든 소리라, 다른 사람의 음원을 쓰지 않습니다.
+- 새 버전을 배포한 뒤 YouTube에 **공개**로 올립니다.
 
 ## 제출 순서
 
@@ -67,4 +77,4 @@
 
 - **GenRank.com API**: 순위, 질문별 AI 답변
 - **글로우픽**: 제품 7개의 전성분. 직접 찾아 넣었고 출처와 확인한 날짜를 화면에 표시
-- **AI 도구**: 코드 작성에 Claude Code, 제품 사진에 Gemini. 직접 한 범위는 제출하는 분이 적어 주세요.
+- **AI 도구**: 코드 작성에 Claude Code, 제품 사진에 Gemini. 영상 나레이션에 Gemini TTS. 직접 한 범위는 제출하는 분이 적어 주세요.

@@ -1,7 +1,7 @@
 'use client';
 /**
  * 랜딩의 움직이는 부분만 모은 클라이언트 컴포넌트입니다. 나머지는 서버에서 그립니다.
- * 움직임마다 이유가 있습니다: 제목은 읽는 순서, 쓰는 법은 지금 보는 단계, 겹침 장면(./Overlap.tsx)은 실제 비율.
+ * 움직임마다 이유가 있습니다: 쓰는 법은 지금 보는 단계, 겹침 장면(./Overlap.tsx)은 실제 비율.
  * '동작 줄이기'를 켠 사용자에게는 모두 멈춘 상태로 보입니다(MotionConfig reducedMotion="user").
  */
 import Image from 'next/image';
@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import Hero3D from './Hero3D';
 import type { SavedItem } from '@/lib/types';
 
-const ease = [0.16, 1, 0.3, 1] as const;
+const ease = [0.23, 1, 0.32, 1] as const;
 
 export function LandingMotion({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -53,52 +53,6 @@ export function Seen({ children, className }: { children: ReactNode; className?:
   );
 }
 
-/** 구역 제목. 히어로 제목처럼 가림막 아래에서 올라옵니다. */
-export function Headline({ children, id, className }: { children: ReactNode; id?: string; className?: string }) {
-  const [ref, phase] = useSeen<HTMLHeadingElement>(0.6);
-  return (
-    <h2 id={id} ref={ref} className={`l-headline ${className ?? ''}`} data-seen={phase}>
-      <span>{children}</span>
-    </h2>
-  );
-}
-
-/** 화면에 들어올 때 아래에서 떠오릅니다. */
-export function Reveal({ children, delay = 0, className, as = 'div' }: { children: ReactNode; delay?: number; className?: string; as?: 'div' | 'li' }) {
-  const M = as === 'li' ? motion.li : motion.div;
-  return (
-    <M
-      className={className}
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.25 }}
-      transition={{ duration: 0.7, delay, ease }}
-    >
-      {children}
-    </M>
-  );
-}
-
-/** 줄마다 가림막 아래에서 올라오는 제목 */
-export function HeroTitle({ lines }: { lines: ReactNode[] }) {
-  return (
-    <h1 className="l-hero-title">
-      {lines.map((line, i) => (
-        <span className="l-line" key={i}>
-          <motion.span
-            className="l-line-in"
-            initial={{ y: '105%' }}
-            animate={{ y: 0 }}
-            transition={{ duration: 0.9, delay: 0.1 + i * 0.12, ease }}
-          >
-            {line}
-          </motion.span>
-        </span>
-      ))}
-    </h1>
-  );
-}
-
 /** 3D 화장대. 3D가 준비되기 전과 휴대폰에서는 같은 구도의 그림을 보여 줍니다. */
 export function VanityVisual({ saved, chips }: { saved: SavedItem[]; chips: string[] }) {
   return (
@@ -129,16 +83,11 @@ export function StepsScroller({ steps }: { steps: Step[] }) {
             className="l-steps-img"
             initial={false}
             animate={{ clipPath: i <= active ? 'inset(0% 0% 0% 0%)' : 'inset(100% 0% 0% 0%)', scale: i < active ? 1.06 : 1 }}
-            transition={{ duration: 0.8, ease }}
+            transition={{ duration: 0.6, ease }}
           >
             <Image src={s.img} alt="" width={1000} height={800} sizes="40vw" />
           </motion.div>
         ))}
-        <ol className="l-steps-dots">
-          {steps.map((s, i) => (
-            <li key={s.img} className={active === i ? 'on' : ''} />
-          ))}
-        </ol>
       </div>
       <div className="l-steps-text">
         {steps.map((s, i) => (

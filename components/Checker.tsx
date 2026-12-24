@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { ArrowCounterClockwise, BagSimple, CheckCircle, HandPalm, Question, MagnifyingGlass, Plus, ShoppingBagOpen, X } from '@phosphor-icons/react';
 import rawCatalog from '@/data/catalog.json';
 import { CATEGORIES, categoryLabel, shoppingUrl } from '@/lib/config';
-import { addOwned, checkPurchase, type CheckResult, customItem, isCustom, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
+import { addOwned, checkPurchase, type CheckResult, customItem, isCustom, ownSuggestions, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
 import { genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
 import { useChecks, useProfile, useSaved } from '@/lib/storage';
 import { todayLocal } from '@/lib/usage';
@@ -16,11 +16,19 @@ import type { Catalog, Category, Profile, QuoteFile, SavedItem } from '@/lib/typ
 import { weekText } from '@/lib/week';
 import { ProductArt, productTone } from './art/ProductArt';
 import { Opened } from './Opened';
-import { Counts, QuoteList } from './Quotes';
+import type { Answer } from './Vanity3D';
+import { Evidence, QuoteList } from './Quotes';
 
 const catalog = rawCatalog as Catalog;
-/** 바로 눌러 볼 예시: 많이 사는 네 종류의 이번 주 1위 */
-const EXAMPLES = (['serum', 'sun', 'cream', 'lip'] as Category[]).flatMap((c) => topProducts(catalog, c, 1));
+/** 바로 눌러 볼 예시: 많이 사는 네 종류에서, 권하는 가진 제품과 모두 비교할 수 있는 것 가운데 이번 주 가장 많이 꼽힌 제품 */
+const EXAMPLES = (['sun', 'cream', 'serum', 'lip'] as Category[]).flatMap((c) => {
+  const top = topProducts(catalog, c, 8);
+  const clear = (p: Candidate) => ownSuggestions(catalog, p).every((o) => checkPurchase(catalog, p, [{ ...o, status: 'own', savedAt: '' }], null).verdict !== 'unsure');
+  return (top.find(clear) ? [top.find(clear)!] : top.slice(0, 1));
+});
+
+/** 단계가 바뀐 다음 옮겨 갈 곳 */
+type Goal = 'title' | 'search' | 'step' | 'undo';
 
 type SetSaved = (fn: (prev: SavedItem[]) => SavedItem[]) => void;
 
@@ -118,7 +126,10 @@ function Search({ label, placeholder, category, exclude, onPick, onMissing }: {
       )}
       {typed && !found.length && (
         <div className="chk-missing">
-          <p>이번 주 AI 답에 없는 제품이에요. 종류만 골라도 확인할 수 있어요.</p>
+          <p>
+            <b>‘{text.trim()}’ 검색 결과가 없어요.</b> 브랜드 이름만 넣거나 낱말을 줄여 보세요.{' '}
+            {category ? '그래도 없으면 종류만 넣어도 되지만, 쓰임까지는 비교하지 못해요.' : '그래도 없으면 종류를 골라 주세요. 같은 종류를 이미 가지고 있는지 확인해 드려요.'}
+          </p>
           <div className="chk-chips">
             {CATEGORIES.filter((c) => !category || c.id === category).map((c) => (
               <button key={c.id} onClick={() => onMissing(c.id)}>
@@ -149,24 +160,50 @@ function useQuotes(slug?: string) {
   return state?.slug === slug ? state : null;
 }
 
-export function Checker({ saved, setSaved, profile, initial, example }: { saved: SavedItem[]; setSaved: SetSaved; profile: Profile | null; initial?: Candidate | null; example?: ReactNode }) {
+export function Checker({ saved, setSaved, profile, initial, example, onAnswer }: { /** 판정이 바뀔 때마다 알립니다 (화장대가 함께 반응). 판정이 없으면 null */ onAnswer?: (a: Answer | null) => void; saved: SavedItem[]; setSaved: SetSaved; profile: Profile | null; initial?: Candidate | null; example?: ReactNode }) {
   const [log, setLog] = useChecks();
   const [item, setItem] = useState<Candidate | null>(initial ?? null);
   /** 이 종류를 가지고 있지 않다고 답했는지 */
   const [none, setNone] = useState(false);
   const [adding, setAdding] = useState(false);
   const [undo, setUndo] = useState<SavedItem | null>(null);
-  const stepRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const goal = useRef<Goal | null>(null);
   const today = todayLocal();
 
   const owned = item ? saved.filter((s) => s.status === 'own' && s.category === item.category) : [];
   const ownedIds = useMemo(() => new Set(saved.filter((s) => s.status === 'own').map((s) => s.productId)), [saved]);
   const answered = !!item && (owned.length > 0 || none);
   const result = answered ? checkPurchase(catalog, item, saved, profile, today) : null;
+  const verdict = result?.verdict;
+  const ownId = result?.own?.productId;
+  const askedId = item?.productId;
+  useEffect(() => {
+    if (!onAnswer) return;
+    onAnswer(verdict && askedId ? { key: `${askedId}-${ownId}-${verdict}`, verdict, ownId } : null);
+    return () => onAnswer(null);
+  }, [onAnswer, verdict, ownId, askedId]);
   const quotes = useQuotes(result?.evidence?.slug);
   const ownQuotes = useQuotes(result?.ownEvidence?.slug);
   const wanted = !!item && saved.some((s) => s.productId === item.productId && s.status === 'want');
   const history = useMemo(() => recheck(catalog, log, saved, profile, today), [log, saved, profile, today]);
+
+  /** 누른 버튼이 사라져도 길을 잃지 않게, 다음에 볼 곳으로 포커스를 옮기고 화면 밖이면 보이는 곳까지 스크롤합니다. */
+  useEffect(() => {
+    const to = goal.current;
+    const root = rootRef.current;
+    if (!to || !root) return;
+    goal.current = null;
+    const el = root.querySelector<HTMLElement>(`[data-goal='${to}']`) ?? root.querySelector<HTMLElement>("input[type='search']");
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const box = el.getBoundingClientRect();
+    const panel = root.closest('.panel')?.getBoundingClientRect();
+    // 제목이나 검색창이 화면 위쪽 절반에 있으면 그 아래 내용도 보이므로 그대로 둡니다
+    if (box.top >= (panel ? Math.max(panel.top, 0) : 72) && box.top < window.innerHeight * 0.55) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (to === 'title' || to === 'undo' ? el : root).scrollIntoView({ block: to === 'undo' ? 'center' : 'start', behavior: calm ? 'auto' : 'smooth' });
+  });
 
   const remember = (x: Candidate, nextSaved: SavedItem[]) => {
     const r = checkPurchase(catalog, x, nextSaved, profile, today);
@@ -185,8 +222,9 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
     setNone(answeredBefore);
     setAdding(false);
     setUndo(null);
-    if (saved.some((s) => s.status === 'own' && s.category === x.category)) remember(x, saved);
-    requestAnimationFrame(() => stepRef.current?.focus());
+    const has = saved.some((s) => s.status === 'own' && s.category === x.category);
+    if (has) remember(x, saved);
+    goal.current = has || answeredBefore ? 'title' : 'step';
   };
   const own = (x: Candidate) => {
     setSaved((prev) => addOwned(prev, x));
@@ -194,6 +232,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
     setAdding(false);
     setUndo(null);
     if (item) remember(item, addOwned(saved, x));
+    goal.current = 'title';
   };
   /** 다 쓴 제품을 화장대에서 뺍니다. 남은 것이 없으면 '없어요'와 같은 상태가 됩니다. */
   const finish = (id: string) => {
@@ -202,12 +241,18 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
     setSaved(drop);
     setNone(true);
     if (item) remember(item, drop(saved));
+    goal.current = 'undo';
   };
   const restore = (x: SavedItem) => {
     const back = (list: SavedItem[]) => (list.some((s) => s.productId === x.productId) ? list : [x, ...list]);
     setSaved(back);
     setUndo(null);
     if (item) remember(item, back(saved));
+    goal.current = 'title';
+  };
+  const reset = () => {
+    setItem(null);
+    goal.current = 'search';
   };
   const patch = (id: string, p: Pick<SavedItem, 'openedAt' | 'months'>) => {
     const apply = (list: SavedItem[]) => list.map((s) => (s.productId === id ? { ...s, ...p } : s));
@@ -222,16 +267,17 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
 
   if (!item)
     return (
-      <div className="chk">
+      <div className="chk" ref={rootRef}>
         <Search label="뭘 사려고 하세요?" placeholder="제품이나 브랜드 이름" onPick={(x) => pick(x)} onMissing={(c) => pick(customItem(c))} />
         {!example && <p className="chk-sub">가진 제품은 다음 단계에서 물어볼게요. 가입은 필요 없어요.</p>}
         {history.length === 0 && example}
         <p className="chk-sub">이번 주 AI가 많이 꼽은 제품으로 해 보기</p>
         {example ? (
-          <div className="chk-chips">
+          <div className="chk-picks">
             {EXAMPLES.map((p) => (
               <button key={p.productId} onClick={() => pick(p)}>
-                <small>{categoryLabel(p.category)}</small> {p.name}
+                <small>{categoryLabel(p.category)}</small>
+                <span>{p.name}</span>
               </button>
             ))}
           </div>
@@ -272,7 +318,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
   const label = categoryLabel(item.category);
   const Icon = ICON[result?.verdict ?? 'unsure'];
   return (
-    <div className="chk">
+    <div className="chk" ref={rootRef}>
       <div className="chk-item">
         <span className="rec-thumb" style={{ ['--tone' as string]: productTone(item.category, item.productId) }}>
           <ProductArt category={item.category} id={item.productId} size={26} />
@@ -281,12 +327,12 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
           <small>사려는 {label}</small>
           <strong>{item.name}</strong>
         </div>
-        <button className="icon-btn" aria-label="다른 제품 확인하기" onClick={() => setItem(null)}>
+        <button className="icon-btn" aria-label="다른 제품 확인하기" onClick={reset}>
           <X size={18} weight="bold" />
         </button>
       </div>
 
-      <div ref={stepRef} tabIndex={-1} className="chk-step">
+      <div data-goal="step" tabIndex={-1} className="chk-step">
         {owned.length > 0 && (
           <>
             <p className="chk-q">지금 가진 {label}</p>
@@ -308,11 +354,17 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
         {undo && (
           <p className="chk-undo" role="status">
             {undo.name} 제품을 화장대에서 뺐어요.{' '}
-            <button onClick={() => restore(undo)}>되돌리기</button>
+            <button data-goal="undo" onClick={() => restore(undo)}>되돌리기</button>
           </p>
         )}
         {answered && !adding && (
-          <button className="chk-more" onClick={() => setAdding(true)}>
+          <button
+            className="chk-more"
+            onClick={() => {
+              setAdding(true);
+              goal.current = 'search';
+            }}
+          >
             <Plus size={14} weight="bold" aria-hidden /> {owned.length ? `가진 ${label} 더 넣기` : `가진 ${label} 넣기`}
           </button>
         )}
@@ -328,8 +380,8 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
               onMissing={(c) => own(customItem(c))}
             />
             <div className="chk-chips">
-              {topProducts(catalog, item.category, 5)
-                .filter((p) => !ownedIds.has(p.productId) && p.productId !== item.productId)
+              {ownSuggestions(catalog, item, 8)
+                .filter((p) => !ownedIds.has(p.productId))
                 .slice(0, 3)
                 .map((p) => (
                   <button key={p.productId} onClick={() => own(p)}>
@@ -345,6 +397,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
                     setNone(true);
                     setAdding(false);
                     remember(item, saved);
+                    goal.current = 'title';
                   }}
                 >
                   없어요
@@ -355,26 +408,23 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
         )}
       </div>
 
-      <div aria-live="polite">
+      {/* 제목은 포커스를 받아 읽히므로, 여기서는 이유만 알립니다 */}
+      <p className="sr" role="status">
+        {result?.body ?? ''}
+      </p>
+      <div>
         {result && (
           <div key={`${item.productId}-${result.own?.productId}-${result.reason}`} className={`chk-verdict ${result.verdict}`}>
-            <Meet item={item} result={result} />
-            <p className="chk-title">
+            <p className="chk-title" data-goal="title" tabIndex={-1}>
               <Icon size={26} weight="fill" aria-hidden />
               {result.title}
             </p>
             <p className="chk-body">{result.body}</p>
             {result.timing && <p className="chk-timing">{result.timing}</p>}
+            <Meet item={item} result={result} />
             {result.evidence && (
               <div className="chk-evidence">
-                <p>‘{result.evidence.text}’</p>
-                <Counts item={item.name} own={result.ownEvidence ? undefined : result.own?.name} evidence={result.evidence} />
-                {result.ownEvidence && result.own && (
-                  <>
-                    <p>‘{result.ownEvidence.text}’</p>
-                    <Counts own={result.own.name} evidence={{ aiTotal: result.ownEvidence.aiTotal, candidate: 0, own: result.ownEvidence.aiCount, both: null }} />
-                  </>
-                )}
+                <Evidence item={item.name} result={result} />
                 {result.own && (
                   <Traits a={traitsOf(quotes?.file, item.productId)} b={traitsOf(result.ownEvidence ? ownQuotes?.file : quotes?.file, result.own.productId)} />
                 )}
@@ -403,7 +453,10 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
             {result.caution && <p className="chk-caution">{result.caution}</p>}
             <div className="chk-actions">
               {result.reason === 'expired' && result.own && (
-                <button className="btn" onClick={() => patch(result.own!.productId, { openedAt: undefined, months: undefined })}>
+                <button className="btn" onClick={() => {
+                  patch(result.own!.productId, { openedAt: undefined, months: undefined });
+                  goal.current = 'title';
+                }}>
                   새것으로 바꿨어요
                 </button>
               )}
@@ -418,7 +471,7 @@ export function Checker({ saved, setSaved, profile, initial, example }: { saved:
                   <ShoppingBagOpen size={18} weight="bold" aria-hidden /> 쇼핑 검색
                 </a>
               )}
-              <button className="btn" onClick={() => setItem(null)}>
+              <button className="btn" onClick={reset}>
                 <ArrowCounterClockwise size={16} weight="bold" aria-hidden /> 다른 제품 확인
               </button>
             </div>

@@ -1,14 +1,15 @@
+import { Logo } from '@/components/Logo';
 import type { Metadata } from 'next';
 import { CATEGORIES } from '@/lib/config';
 
-export const metadata: Metadata = { title: '없는 페이지예요 | 내 화장대' };
+export const metadata: Metadata = { title: '없는 페이지예요 | 한 겹' };
 
 export default function NotFound() {
   return (
     <div className="app qpage" data-ready>
       <header className="top">
         <a className="brand" href="/">
-          내 화장대
+          <Logo />
         </a>
       </header>
       <main className="qmain">

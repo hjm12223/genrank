@@ -4,7 +4,18 @@ export type Skin = 'dry' | 'oily' | 'sens';
 export type Concern = 'water' | 'pore' | 'spot' | 'firm' | 'calm';
 export type First = 'fit' | 'value';
 
-export type Profile = { skin: Skin; concern: Concern; first: First };
+/** 성분 연구로 말할 수 있는 도움 */
+export type Help = 'water' | 'barrier' | 'calm' | 'spot' | 'oil' | 'uv';
+
+export type Profile = {
+  skin: Skin;
+  concern: Concern;
+  first: First;
+  /** 함께 신경 쓰이는 것 (선택). 공유 링크에는 넣지 않습니다. */
+  wants?: Help[];
+  /** 향 성분을 피하고 싶은지 (선택). 공유 링크에는 넣지 않습니다. */
+  noScent?: boolean;
+};
 
 export type Product = { id: string; name: string; category: Category; /** GenRank 엔티티 slug */ slug?: string };
 

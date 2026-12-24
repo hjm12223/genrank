@@ -1,3 +1,4 @@
+import { Logo } from '@/components/Logo';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import rawCatalog from '@/data/catalog.json';
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!q) return {};
   const top = q.items.filter((i) => i.aiCount >= MIN_AI).slice(0, 3).map((i) => catalog.products[i.productId]?.name).filter(Boolean);
   return {
-    title: `‘${shortQ(q.text)}’ AI 6곳의 답 | 내 화장대`,
+    title: `‘${shortQ(q.text)}’ AI 6곳의 답 | 한 겹`,
     description: `‘${q.text}’라고 물었을 때 AI들이 꼽은 제품: ${top.join(', ')}. ${catalog.weekStart} 주 GenRank.com 측정 기준.`,
     alternates: { canonical: `/q/${slug}` },
   };
@@ -42,7 +43,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
     <div className="app qpage" data-ready>
       <header className="top">
         <a className="brand" href="/">
-          내 화장대
+          <Logo />
         </a>
       </header>
       <script
@@ -58,7 +59,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
       />
       <main className="qmain">
         <p className="crumbs">
-          <a href="/">내 화장대</a> / <a href={`/c/${category}`}>{label}</a>
+          <a href="/">한 겹</a> / <a href={`/c/${category}`}>{label}</a>
         </p>
         <h1>‘{q.text}’</h1>
         <p className="lead">

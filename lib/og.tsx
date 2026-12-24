@@ -2,6 +2,7 @@
 import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { markDataUri, NAME } from './mark';
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
@@ -27,15 +28,15 @@ export async function ogImage({ eyebrow, title, sub, week }: { eyebrow: string; 
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, color: '#b83a57' }}>
-          <div style={{ width: 22, height: 22, borderRadius: 11, background: '#b83a57' }} />
+          <img src={markDataUri('#b3324f')} width={64} height={64} alt="" />
           {eyebrow}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div style={{ fontSize: title.length > 26 ? 56 : 72, fontWeight: 700, lineHeight: 1.2 }}>{title}</div>
           <div style={{ fontSize: 30, fontWeight: 400, color: '#625b69', lineHeight: 1.4 }}>{sub}</div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 24, color: '#625b69' }}>
-          <span>내 화장대</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 24, color: '#625b69' }}>
+          <span style={{ fontSize: 34, fontWeight: 700, color: '#1f1b24' }}>{NAME}</span>
           <span>{week}, 출처 GenRank.com</span>
         </div>
       </div>

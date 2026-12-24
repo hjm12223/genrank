@@ -40,12 +40,13 @@ export function overlapStory() {
   return { rows, top, low: rows[rows.length - 1] };
 }
 
-/** 실제 데이터로 만든 판단 예시: 겹쳐서 있는 것부터 쓰는 짝 하나, 쓰임이 달라 사도 되는 짝 하나 */
+/** 실제 데이터로 만든 판단 예시, 답마다 하나씩: 겹치는 짝, 쓰임이 다른 짝, 근거가 모자라 비교하지 못하는 짝 */
 export function checkSamples() {
-  const find = (order: Category[], reason: 'covered' | 'different') => {
+  const find = (order: Category[], reason: 'covered' | 'different' | 'thin') => {
     for (const category of order) {
       const top = topProducts(catalog, category, 8);
-      for (const item of top)
+      // 근거가 모자란 제품은 상위 목록 밖에 있습니다
+      for (const item of reason === 'thin' ? topProducts(catalog, category, 40) : top)
         for (const o of top) {
           if (o.productId === item.productId) continue;
           const own: SavedItem = { ...o, status: 'own', savedAt: '' };
@@ -60,5 +61,5 @@ export function checkSamples() {
     }
     return null;
   };
-  return [find(['sun', 'cream', 'base'], 'covered'), find(['serum', 'toner', 'cream'], 'different')].filter((x) => x !== null);
+  return [find(['sun', 'cream', 'base'], 'covered'), find(['serum', 'toner', 'cream'], 'different'), find(['cream', 'base', 'sun'], 'thin')].filter((x) => x !== null);
 }

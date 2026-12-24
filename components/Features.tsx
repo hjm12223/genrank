@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { motion } from 'motion/react';
 import { ArrowLeft, BagSimple, CheckCircle, Moon, Sun } from '@phosphor-icons/react';
 import rawCatalog from '@/data/catalog.json';
 import { CONCERN_LABEL, FIRST_LABEL, SKIN_LABEL, categoryLabel } from '@/lib/config';
@@ -132,20 +131,14 @@ export function Routine({
         </button>
       </div>
       <div className="progress" aria-label={`${steps.length}단계 중 ${filled}단계 채움`}>
-        <span style={{ width: `${(filled / steps.length) * 100}%` }} />
+        <span style={{ transform: `scaleX(${filled / steps.length})` }} />
       </div>
       <p className="progress-text">
         {time === 'am' ? '아침' : '저녁'} 루틴 {steps.length}단계 중 {filled}단계를 채웠어요
       </p>
       <ol className="steps-list">
         {steps.map((s, i) => (
-          <motion.li
-            key={`${time}-${s.category}`}
-            className={s.item ? 'done' : ''}
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.03 }}
-          >
+          <li key={s.category} className={s.item ? 'done' : ''}>
             <span className="step-no" aria-hidden>
               {i + 1}
             </span>
@@ -168,7 +161,7 @@ export function Routine({
                 {s.label} 둘러보기
               </button>
             )}
-          </motion.li>
+          </li>
         ))}
       </ol>
       <p className="source">단계 순서는 일반적인 바르는 순서예요. 피부 상태에 따라 빼거나 바꿔도 돼요.</p>

@@ -8,3 +8,7 @@ out/
 next-env.d.ts
 .vercel
 data/.cache/
+
+# 시연 영상 (scripts/video로 다시 만듭니다)
+/video/
+__pycache__/
