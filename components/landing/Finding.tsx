@@ -1,5 +1,4 @@
 /** 이번 주 발견: AI 몇 곳이 꼽았는지에 따라, 다음 주에도 추천에 남는 비율이 얼마나 다른지. 수는 data/stay.json에서 읽습니다. */
-import type { CSSProperties } from 'react';
 import rawCatalog from '@/data/catalog.json';
 import { MIN_AI } from '@/lib/config';
 import { genrankQuestionUrl, GENRANK_SITE } from '@/lib/genrank-links';
@@ -8,8 +7,6 @@ import { shortQ } from '@/lib/recommend';
 import { percent, seen, stay, weekly } from '@/lib/stay';
 import type { Catalog } from '@/lib/types';
 import { WeekCells } from '../Weeks';
-import { Cutout } from './Cutout';
-import { Seen } from './Motion';
 
 const catalog = rawCatalog as Catalog;
 
@@ -39,22 +36,13 @@ export function Finding() {
       <p className="l-lead">
         같은 질문을 같은 AI에게 8주 동안 다시 물은 기록을 이어 봤어요. 3곳 이상이 꼽은 제품은 {percent(three)}%가 다음 주에도 꼽혔어요. 그래서 {MIN_AI}곳 이상이 꼽은 제품끼리만 ‘겹친다’고 분명히 말해요.
       </p>
-      <Seen className="stay">
-        {stay.next.map((r, i) => (
-          <div key={r.ai} className="stay-row" style={{ '--p': `${100 - percent(r)}%`, '--i': i } as CSSProperties}>
+      <div className="stay">
+        {stay.next.map((r) => (
+          <div key={r.ai} className="stay-row">
             <p>
               AI {r.ai}곳{r.ai === 3 && ' 이상'}
               <span>이 추천</span>
             </p>
-            <div className="stay-art" aria-hidden>
-              {['gone', 'left'].map((c) => (
-                <div key={c} className={c}>
-                  {Array.from({ length: 10 }, (_, k) => (
-                    <Cutout key={k} category="lip" sizes="60px" />
-                  ))}
-                </div>
-              ))}
-            </div>
             <p className="stay-n">
               <b>{percent(r)}%</b>
               <small>
@@ -63,7 +51,7 @@ export function Finding() {
             </p>
           </div>
         ))}
-      </Seen>
+      </div>
       <div className="stay-two">
         {twoRecords().map((r, i) => (
           <article key={r.product.id}>

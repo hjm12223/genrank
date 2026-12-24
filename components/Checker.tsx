@@ -4,7 +4,7 @@
  * 첫 화면(/)과 화장대(/vanity)가 함께 씁니다. 판단 규칙은 lib/check.ts에 있습니다.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowCounterClockwise, BagSimple, CheckCircle, HandPalm, Question, MagnifyingGlass, Plus, ShoppingBagOpen, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, BagSimple, MagnifyingGlass, Plus, ShoppingBagOpen, X } from '@phosphor-icons/react';
 import rawCatalog from '@/data/catalog.json';
 import { CATEGORIES, categoryLabel, shoppingUrl } from '@/lib/config';
 import { addOwned, checkPurchase, type CheckResult, customItem, isCustom, ownSuggestions, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
@@ -57,7 +57,6 @@ const MEET: Record<CheckResult['reason'], 'over' | 'apart' | 'solo' | 'beside'> 
   unknown: 'beside',
   faint: 'beside',
 };
-const ICON = { use: HandPalm, buy: CheckCircle, unsure: Question };
 
 /** AI가 두 제품에 붙인 말을 나란히 놓습니다. 어느 한쪽이라도 찾지 못하면 보여 주지 않습니다. */
 function Traits({ a, b }: { a: string[]; b: string[] }) {
@@ -208,11 +207,18 @@ export function Checker({ saved, setSaved, profile, initial, example, exampleIte
   }, []);
   /** 달력 일정의 주소(#check=)로 돌아오면 그 제품을 고른 채 엽니다. */
   useEffect(() => {
-    const id = new URLSearchParams(window.location.hash.slice(1)).get('check');
-    const p = id ? catalog.products[id] : undefined;
-    if (!p) return;
-    setItem({ productId: p.id, name: p.name, category: p.category });
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const read = (e?: Event) => {
+      const id = new URLSearchParams(window.location.hash.slice(1)).get('check');
+      const p = id ? catalog.products[id] : undefined;
+      if (!p) return;
+      setItem({ productId: p.id, name: p.name, category: p.category });
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (e) goal.current = 'title';
+    };
+    read();
+    // 첫 화면의 'AI 말대로 샀더라면'에서 가진 것을 고르면 이 주소로 넘어옵니다
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
   }, []);
   /** answeredBefore: 지난 기록에서 고르면 '없어요'라고 이미 답한 것으로 봅니다. */
   const pick = ({ productId, name, category }: Candidate, answeredBefore = false) => {
@@ -357,7 +363,6 @@ export function Checker({ saved, setSaved, profile, initial, example, exampleIte
 
   const label = categoryLabel(item.category);
   const together = result?.evidence?.both != null && result.own ? weeklyBoth(result.evidence.slug, item.productId, result.own.productId) : null;
-  const Icon = ICON[result?.verdict ?? 'unsure'];
   return (
     <div className="chk" ref={rootRef}>
       <div className="chk-item">
@@ -457,7 +462,6 @@ export function Checker({ saved, setSaved, profile, initial, example, exampleIte
         {result && (
           <div key={`${item.productId}-${result.own?.productId}-${result.reason}`} className={`chk-verdict ${result.verdict}`}>
             <p className="chk-title" data-goal="title" tabIndex={-1}>
-              <Icon size={26} weight="fill" aria-hidden />
               {result.title}
             </p>
             <p className="chk-body">{result.body}</p>

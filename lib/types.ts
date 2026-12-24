@@ -136,3 +136,10 @@ export type Stay = {
   /** 질문 → 제품 → 주마다 꼽은 AI (비트). 재지 않은 주는 -1 */
   products: Record<string, Record<string, number[]>>;
 };
+
+/** data/followed.json. 같은 AI가 같은 질문에 맨 먼저 꼽은 제품을 주별로 적은 것 (scripts/history.ts) */
+export type Followed = {
+  weeks: string[];
+  /** first[i]는 weeks[i] 주에 맨 먼저 꼽은 제품. 공동 1번이면 여럿, 순서를 알 수 없으면 빈 배열 */
+  runs: { slug: string; ai: string; first: string[][] }[];
+};

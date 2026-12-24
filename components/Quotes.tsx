@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'react';
 import rawCatalog from '@/data/catalog.json';
 import type { CheckResult } from '@/lib/check';
+import { Coats } from './Coats';
 import { pickQuotes, type QuoteLine } from '@/lib/quotes';
 import type { Catalog, QuoteFile } from '@/lib/types';
 
@@ -24,21 +25,20 @@ function Count({ name, n, total }: { name: string; n: number; total: number }) {
 }
 
 export function Counts({ item, own, evidence }: { item?: string; own?: string; evidence: Pick<NonNullable<CheckResult['evidence']>, 'aiTotal' | 'candidate' | 'own' | 'both'> }) {
+  if (evidence.both != null && evidence.own != null)
+    return (
+      <>
+        <p className="coats-names">
+          가진 것 <b>{own}</b>
+          <br />살 것 <b>{item}</b>
+        </p>
+        <Coats evidence={evidence} />
+      </>
+    );
   return (
     <>
       {item && <Count name={`살 것: ${item}`} n={evidence.candidate} total={evidence.aiTotal} />}
       {evidence.own != null && own && <Count name={`가진 것: ${own}`} n={evidence.own} total={evidence.aiTotal} />}
-      {evidence.both != null && (
-        <p className="chk-both">
-          {evidence.both > 0 ? (
-            <>
-              둘 다 꼽은 AI <b>{evidence.both}곳</b>
-            </>
-          ) : (
-            '같은 질문의 답이지만, 한 AI가 둘을 함께 꼽지는 않았어요.'
-          )}
-        </p>
-      )}
     </>
   );
 }

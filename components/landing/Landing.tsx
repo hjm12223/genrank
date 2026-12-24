@@ -2,7 +2,6 @@
  * 첫 화면(/). 무엇을 하는 서비스인지, 어떻게 쓰는지, 이번 주 데이터에서 무엇을 찾았는지를 보여 주고 /vanity로 보냅니다.
  * 글과 데이터는 모두 서버에서 그려 첫 HTML에 들어갑니다. 움직임은 ./Motion.tsx, landing.css에 있습니다.
  */
-import type { CSSProperties } from 'react';
 import { ArrowRight } from '@phosphor-icons/react/ssr';
 import { CATEGORIES, CONCERN_LABEL, SKIN_LABEL } from '@/lib/config';
 import { genrankQuestionUrl, GENRANK_SITE } from '@/lib/genrank-links';
@@ -10,10 +9,12 @@ import { Logo } from '@/components/Logo';
 import { SAMPLE_PROFILE, checkSamples, demoSaved, overlapStory, questionCount, totalProducts, totalQuestions } from '@/lib/landing';
 import { weekText } from '@/lib/week';
 import { josa } from '@/lib/josa';
-import { percent, stay } from '@/lib/stay';
+import { headline } from '@/lib/followed';
+import type { Catalog } from '@/lib/types';
+import rawCatalog from '@/data/catalog.json';
 import { VanityVisual, LandingMotion } from './Motion';
 import { Finding } from './Finding';
-import { Lineup } from './Lineup';
+import { Followed } from './Followed';
 import { Spin3D, SpinCanvasMount } from './Spin3D';
 import { HomeChecker } from '../Checker';
 import { ExampleCard } from '../ExampleCard';
@@ -46,35 +47,21 @@ export default function Landing() {
           <section className="l-hero">
             <div className="l-hero-copy">
               <h1 className="l-hero-title">
-                {['이 화장품,', <em key="q">사도 될까요?</em>].map((line, i) => (
-                  <span className="l-line" key={i}>
-                    <span className="l-line-in" style={{ '--i': i } as CSSProperties}>
-                      {line}
-                    </span>
-                  </span>
-                ))}
+                이 화장품,
+                <br />
+                사도 될까요?
               </h1>
-              <p className="l-hero-sub">집에 있는 것과 먼저 비교해 보세요. AI에게 같은 질문을 했을 때 두 제품이 함께 나오면, 쓰임이 겹친다고 봐요. 겹치면 다 쓸 무렵에 다시 볼 날을 정해 드려요. 출처는 GenRank.com이 AI 6곳에서 모은 이번 주 답이에요.</p>
-              <Lineup />
-              <a className="l-hero-finding" href="#finding">
-                <span>
-                  이번 주 발견
-                  <strong>AI 1곳만 추천한 화장품은 다음 주에 {percent(stay.next[0])}%만 남았어요</strong>
-                </span>
-                <ArrowRight size={20} weight="bold" aria-hidden />
-              </a>
+              <p className="l-hero-sub">같은 질문도 다음 주에 물으면 맨 먼저 나오는 제품이 바뀌곤 해요. 사기 전에, 집에 있는 것과 쓰임이 겹치는지 먼저 확인하세요.</p>
             </div>
+            <Followed {...headline(rawCatalog as Catalog)} />
             <section className="l-check" aria-label="사기 전에 확인하기">
-              <HomeChecker
-                exampleItem={first?.item}
-                example={first && <ExampleCard sample={first} />}
-              />
+              <HomeChecker exampleItem={first?.item} example={first && <ExampleCard sample={first} />} />
             </section>
           </section>
 
           <Finding />
 
-          {/* 실제 데이터로 나온 세 가지 답. 처음 것만 펼치고 나머지는 접습니다. */}
+          {/* 실제 데이터로 나온 세 가지 답. 모두 접어 둡니다. */}
           <section id="answers" className="l-section" aria-labelledby="answers-title">
             <h2 id="answers-title" className="l-h2">
               그래서 셋 중 하나로 답해요
@@ -84,8 +71,8 @@ export default function Landing() {
               {overlap && ` 예를 들어 AI 2곳 이상이 추천한 ${overlap.top.label} ${overlap.top.pairs}쌍 가운데 ${overlap.top.shared}쌍이 같은 질문의 답이라 겹치기 쉽고, ${overlap.low.label}${josa(overlap.low.label, '은', '는')} ${overlap.low.pairs}쌍 가운데 ${overlap.low.shared}쌍뿐이에요.`}
             </p>
             <div className="l-answers">
-              {examples.map((x, i) => (
-                <details key={x.item.productId + x.own.productId} className={`l-example ${x.result.verdict}`} open={i === 0} name="answers">
+              {examples.map((x) => (
+                <details key={x.item.productId + x.own.productId} className={`l-example ${x.result.verdict}`} name="answers">
                   <summary>
                     <span className="l-example-title">{x.result.title}</span>
                     <span>
@@ -149,7 +136,7 @@ export default function Landing() {
             <ul className="l-shelf">
               {CATEGORIES.map((c) => (
                 <li key={c.id}>
-                  <a href={`/c/${c.id}`} className="l-shelf-item">
+                  <a href={`/c/${c.id}`} className="l-shelf-item" style={{ viewTransitionName: `product-${c.id}` }}>
                     <Spin3D category={c.id} src={`/landing/product-${c.id}.webp`} alt="" width={640} height={800} sizes="140px" />
                     <span className="l-shelf-name">{c.label}</span>
                     <span className="l-shelf-n">질문 {questionCount(c.id)}개</span>

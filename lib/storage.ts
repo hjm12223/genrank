@@ -96,6 +96,8 @@ function useStored<T>(key: string, initial: T, parse: (x: unknown) => T) {
       latest.current = v;
       try {
         localStorage.setItem(key, JSON.stringify(v));
+        // storage 사건은 다른 탭에만 오므로, 같은 화면의 다른 부분에는 직접 알립니다
+        queueMicrotask(() => window.dispatchEvent(new StorageEvent('storage', { key })));
       } catch {
         blocked.current = true;
       }

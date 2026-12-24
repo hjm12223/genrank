@@ -108,6 +108,30 @@ const pct = (r) => Math.round((100 * r.stayed) / r.from);
   } else check('숫자', '원본에서 따로 세기', true, '원본 캐시가 없어 건너뜀 (npm run sync 필요)');
 }
 
+/* '샀더라면' 숫자: lib/followed.ts를 쓰지 않고, 이름이 완전히 같을 때만 같은 제품으로 다시 셉니다 */
+const followed = json('data/followed.json');
+{
+  const k = (x) => x.toLowerCase().replace(/\s+/g, '');
+  const n = followed.runs.map((r) => {
+    const have = new Set();
+    for (const f of r.first) if (f.length && !f.some((x) => have.has(k(x)))) have.add(k(f[0]));
+    return have.size;
+  });
+  const three = n.filter((x) => x >= 3).length / n.length;
+  check('숫자', '샀더라면: 엄격하게 세어도 절반 넘게 3개 이상', followed.weeks.at(-1) === catalog.weekStart && three > 0.5, `${n.length}가지 중 ${n.filter((x) => x >= 3).length}가지`);
+}
+
+/* 디자인 규칙: DESIGN.md에 적은 것이 코드에서도 지켜지는지 */
+{
+  const css = read('app/globals.css') + read('app/landing.css');
+  const free = [...css.matchAll(/font-size: (?!var\(--t-)([^;]+);/g)].map((m) => m[1]).filter((x) => !x.includes('cqw'));
+  check('디자인', '글자 크기는 정한 단계만 (예외 2개까지)', free.length <= 2, free.join(', '));
+  const design = read('DESIGN.md');
+  const off = ['--ink', '--muted', '--accent', '--coat-1'].filter((n) => { const v = [...css.matchAll(new RegExp(`${n}: (#\\w+);`, 'g'))].slice(0, 2).map((m) => m[1]); return v.length < 2 || !v.every((x) => design.includes(x)); });
+  check('디자인', 'DESIGN.md의 색이 코드와 같음', !off.length, off.join(', '));
+  check('디자인', '흐린 유리 효과 없음', !css.includes('backdrop-filter'));
+}
+
 /* ---------- 3. README: 심사 AI가 앞부분만 읽어도 보이는지 ---------- */
 {
   const head = read('README.md').slice(0, 5000);
@@ -125,7 +149,7 @@ if (!REMOTE) {
 }
 const weekText = (() => { const [, m, d] = catalog.weekStart.split('-').map(Number); return `${m}월 ${d}일 주 측정`; })();
 const meta = [];
-for (const path of ['/', '/vanity', '/c/sun', '/q/sunscreens-sensitive-skin-ko']) {
+for (const path of ['/', '/vanity', '/c/sun', '/q/sunscreens-sensitive-skin-ko', '/if/beauty-moisturizer-best-general-3']) {
   const res = await fetch(BASE + path);
   const html = await res.text();
   const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
@@ -138,6 +162,7 @@ for (const path of ['/', '/vanity', '/c/sun', '/q/sunscreens-sensitive-skin-ko']
   if (path === '/vanity') check('첫 HTML', '/vanity 판정 예시와 다음 할 일', text.includes('있는 것부터 쓰기') && text.includes('다시 볼 날'));
   if (path === '/') {
     check('첫 HTML', '/ 판정과 다음 할 일', text.includes('있는 것부터 쓰기') && text.includes('다시 볼 날'));
+    check('첫 HTML', '/ 샀더라면 결과와 한계', /8주 동안 매번 샀다면/.test(text) && text.includes('실제 구매 기록이 아니라') && /평균 \d\.\d개/.test(text));
     check('첫 HTML', '/ 발견의 숫자가 자료와 같음', stay.next.every((r) => text.includes(`${pct(r)}%`) && text.includes(`${r.from.toLocaleString()}번 중 ${r.stayed.toLocaleString()}번`)));
   }
 }
@@ -184,6 +209,11 @@ async function page(path, { width = 390, height = 844, storage = {}, dark = fals
     await z(120);
   };
   const shot = async (name, full = false) => {
+    if (full) {
+      await ev("(async()=>{for(const i of document.images)i.loading='eager';await Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,4000)})))})()");
+      const empty = await ev("[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src.slice(-60)).join()");
+      check('화면', `${name} 빈 그림 없음`, !empty, empty);
+    }
     const h = full ? await ev('document.documentElement.scrollHeight') : height;
     const { data } = await c('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full, clip: full ? { x: 0, y: 0, width, height: h, scale: 1 } : undefined });
     writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
@@ -228,6 +258,55 @@ await Promise.all([
     check('눌러 보기', '화면 오류 없음', !p.errors.length, p.errors[0]);
     await p.close();
   }),
+  flow('샀더라면: 가진 것 누르기 → 판정 → 확인으로 이어짐', async () => {
+    const p = await page('/');
+    const fold = await p.ev(`(()=>{const b=q=>Math.round(document.querySelector(q).getBoundingClientRect().bottom);return {shelf:b('.fol-shelf'),hint:b('.fol-hint'),input:b('.l-check .chk-input')}})()`);
+    metrics['첫 화면 선반 아래쪽'] = fold.shelf;
+    metrics['첫 화면 입력칸 아래쪽'] = fold.input;
+    check('첫 화면', '390px에서 쌓인 결과와 누를 안내가 660px 안', fold.hint <= 660, `${fold.hint}px`);
+    check('첫 화면', '390px에서 입력칸이 844px 안', fold.input <= 844, `${fold.input}px`);
+    const cut = await p.ev("[...document.querySelectorAll('.fol-tag b')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent).join()");
+    check('첫 화면', '이름표가 잘리지 않음', !cut, cut);
+    await p.shot('m-first');
+    await p.ev("document.querySelectorAll('.fol-shelf button')[1].click()");
+    check('눌러 보기', '누른 자리에서 판정이 열림', await p.until("!!document.querySelector('.fol-answer .fol-verdict')"));
+    const bar = await p.ev(`(()=>{const a=document.querySelector('.fol-answer .coats');if(!a)return null;const w=a.querySelector('.coats-area').clientWidth,o=a.querySelector('.own').getBoundingClientRect(),n=a.querySelector('.new').getBoundingClientRect();return {over:(o.right-n.left)/w,both:+getComputedStyle(a).getPropertyValue('--both')/+getComputedStyle(a).getPropertyValue('--total')}})()`);
+    check('디자인', '겹친 폭이 둘 다 꼽은 AI 수와 같음', bar && Math.abs(bar.over - bar.both) < 0.02, JSON.stringify(bar));
+    await z(300);
+    await p.shot('m-pile-open');
+    await p.tap('이거 있어요', '.fol-answer');
+    check('눌러 보기', '사기 전 확인으로 이어짐', await p.until("!!document.querySelector('.l-check .chk-verdict .chk-title')"));
+    await z(300);
+    await p.shot('m-pile-check');
+    await p.tap('다시 볼 날 정하기', '.l-check');
+    await p.tap('한두 달 전', '.later');
+    await p.tap('절반쯤', '.later');
+    await p.until(`${TEXT}.includes('쯤 다 써요')`);
+    await p.shot('m-pile-plan');
+    await p.tap('로 저장', '.later');
+    await p.until("!!document.querySelector('.later.saved')");
+    await p.c('Page.reload');
+    await z(800);
+    await p.ev('scrollTo(0,0)');
+    check('눌러 보기', '샀더라면에서 저장한 제품이 다음에 맨 위에', await p.until("!!document.querySelector('.chk-waiting')"));
+    await p.shot('m-pile-return');
+    check('눌러 보기', '샀더라면 화면 오류 없음', !p.errors.length, p.errors[0]);
+    await p.close();
+  }),
+  flow('모든 질문과 AI를 골라도 깨지지 않음', async () => {
+    const p = await page('/', { width: 360 });
+    const bad = await p.ev(`(async()=>{const out=[];let total=0,dead=0;const [a,q]=document.querySelectorAll('.fol select');const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('change',{bubbles:true}))};
+      const ais=[...a.options].map(o=>o.value),qs=[...q.options].map(o=>o.value);
+      for(const s of qs)for(const m of ais){set(q,s);await new Promise(r=>setTimeout(r));set(a,m);await new Promise(r=>setTimeout(r));
+        const n=+document.querySelector('.fol-n b').textContent,k=document.querySelectorAll('.fol-shelf li').length;const box=document.querySelector('.fol-shelf').getBoundingClientRect();
+        const spill=[...document.querySelectorAll('.fol-shelf button')].some(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>innerWidth||r.top<box.top-30});
+        const hit=[...document.querySelectorAll('.fol-shelf ul')].some(u=>{const r=[...u.querySelectorAll('.fol-tag')].map(e=>e.getBoundingClientRect());return r.some((x,i)=>i&&x.left<r[i-1].right-1)});
+        for(const e of document.querySelectorAll('.fol-shelf button')){const g=!!e.querySelector('.gone');e.click();await new Promise(r=>setTimeout(r));const t=document.querySelector('.fol-answer')?.textContent??'';total++;if(t.includes('비교할 수 없어요'))dead++;if(!t.includes('이거 있어요')||(g&&t.includes('있는 것부터')))out.push(m+' '+s+' 안내 없음')}
+        if(n!==k||spill||hit)out.push(m+' '+s+(spill?' 넘침':'')+(hit?' 이름표 겹침':'')+n)}window.__dead=dead+'/'+total;return out})()`);
+    metrics['눌러도 비교할 수 없는 제품'] = await p.ev('window.__dead');
+    check('화면', '질문과 AI 105가지 모두 선반 안에 들어감', !bad.length, `${bad.length}개: ${bad.slice(0, 5).join(' / ')}`);
+    await p.close();
+  }),
   flow('다크 모드', async () => {
     const p = await page('/', { width: 1440, height: 900, dark: true });
     await p.shot('dark', true);
@@ -258,12 +337,11 @@ await Promise.all([
         },
       });
       await p.ev(`location.hash='check=${encodeURIComponent(B.id)}'`);
-      await p.c('Page.reload');
       check('오류 안내', `원문 ${name}을 알려 줌`, await p.until(`!!(${expr})&&!!document.querySelector('.quote-status')`), '');
       await p.close();
     }),
   ),
-  ...[['/', 390], ['/vanity', 390], ['/c/sun', 390], ['/', 360], ['/', 1440], ['/vanity', 1440]].map(([path, width]) =>
+  ...[['/', 390], ['/vanity', 390], ['/c/sun', 390], ['/', 360], ['/', 1440], ['/vanity', 1440], ['/if/beauty-moisturizer-best-general-3', 390]].map(([path, width]) =>
     flow(`${path} ${width}px`, async () => {
       const p = await page(path, { width, height: width < 768 ? 844 : 900 });
       const m = await p.ev(`(()=>{
