@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import VanityApp from '@/components/VanityApp';
+import { ExampleCard } from '@/components/ExampleCard';
+import { checkSamples } from '@/lib/landing';
 import { HomeReport } from '@/components/Report';
 
 export const metadata: Metadata = {
@@ -9,5 +11,6 @@ export const metadata: Metadata = {
 };
 
 export default function VanityPage() {
-  return <VanityApp report={<HomeReport />} />;
+  const [sample] = checkSamples();
+  return <VanityApp report={<HomeReport />} example={sample && <ExampleCard sample={sample} />} exampleItem={sample?.item} />;
 }

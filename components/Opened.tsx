@@ -2,16 +2,16 @@
 /** 가진 제품의 개봉일과 남은 기간, 달력에 넣기. 계산은 lib/usage.ts에 있습니다. */
 import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarPlus } from '@phosphor-icons/react';
-import { MONTH_OPTIONS, dateText, defaultMonths, googleCalendarUrl, icsFor, parseYmd, todayLocal, usage, usageText, type Usage } from '@/lib/usage';
+import { MONTH_OPTIONS, dateText, defaultMonths, googleCalendarUrl, icsFor, parseYmd, todayLocal, usage, usageText } from '@/lib/usage';
 import type { SavedItem } from '@/lib/types';
 
 type Patch = Pick<SavedItem, 'openedAt' | 'months'>;
 
-function download(item: SavedItem, u: Usage) {
-  const url = URL.createObjectURL(new Blob([icsFor(item, u)], { type: 'text/calendar;charset=utf-8' }));
+export function saveFile(name: string, ics: string) {
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${item.name.replace(/[\\/:*?"<>|]/g, ' ')} 사용 기간.ics`;
+  a.download = `${name.replace(/[\\/:*?"<>|]/g, ' ')}.ics`;
   document.body.append(a);
   a.click();
   a.remove();
@@ -54,7 +54,7 @@ export function Opened({ item, onChange }: { item: SavedItem; onChange: (patch: 
             <div className="opened-actions">
               {u.state !== 'over' && (
                 <>
-                  <button onClick={() => download(item, u)}>
+                  <button onClick={() => saveFile(`${item.name} 사용 기간`, icsFor(item, u))}>
                     <CalendarPlus size={15} weight="bold" aria-hidden /> 달력에 넣기
                   </button>
                   <a href={googleCalendarUrl(item, u)} target="_blank" rel="noopener noreferrer" title="제품 이름과 날짜가 구글 캘린더로 전달돼요">

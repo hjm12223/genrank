@@ -15,6 +15,8 @@ import { resolve } from 'node:path';
 import { ALL_QUESTION_SLUGS, CATEGORIES, questionCategory } from '../lib/config';
 import { splitRankings } from '../lib/recommend';
 import { getQuestionResults, getRankings, getRuns, quotaLeft, QuotaError, type RankingsRes, type ResultsRes } from '../lib/genrank-api';
+import { displayName, excluded, questionKeeps } from './clean';
+import { updateHistory } from './history';
 import { excerpt, isVerbatim } from '../lib/excerpt';
 import type { Catalog, Category, Discovery, Product, QuestionPick, QuoteFile, RankPick } from '../lib/types';
 
@@ -36,36 +38,6 @@ const cachePath = (name: string) => resolve(cacheDir, name.replace(/[^a-z0-9-]/g
 const cached = <T>(name: string): T | null =>
   existsSync(cachePath(name)) ? (JSON.parse(readFileSync(cachePath(name), 'utf8')) as T) : null;
 const store = (name: string, v: unknown) => writeFileSync(cachePath(name), JSON.stringify(v));
-
-// ---- 데이터 정리 규칙 ----
-type Overrides = {
-  exclude: { id?: string; name?: string; namePattern?: string; category?: Category; reason: string }[];
-  rename: { id?: string; name?: string; to: string }[];
-  questionFilters: Record<string, { keepNamePattern?: string; dropNamePattern?: string }>;
-};
-const overrides = JSON.parse(readFileSync(resolve(ROOT, 'data/overrides.json'), 'utf8')) as Overrides;
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
-
-function excluded(id: string, name: string, category: Category) {
-  return overrides.exclude.find(
-    (r) =>
-      (!r.category || r.category === category) &&
-      ((r.id && r.id === id) ||
-        (r.name && norm(r.name) === norm(name)) ||
-        (r.namePattern && new RegExp(r.namePattern, 'i').test(name))),
-  );
-}
-function displayName(id: string, name: string) {
-  const r = overrides.rename.find((r) => (r.id && r.id === id) || (r.name && norm(r.name) === norm(name)));
-  return r ? r.to : name;
-}
-function questionKeeps(slug: string, name: string) {
-  const f = overrides.questionFilters[slug];
-  if (!f) return true;
-  if (f.dropNamePattern && new RegExp(f.dropNamePattern, 'i').test(name)) return false;
-  if (f.keepNamePattern && !new RegExp(f.keepNamePattern, 'i').test(name)) return false;
-  return true;
-}
 
 async function main() {
   const force = process.argv.includes('--force');
@@ -225,6 +197,8 @@ async function main() {
   writeFileSync(OUT, JSON.stringify(catalog, null, 2) + '\n');
   mkdirSync(QUOTES, { recursive: true });
   for (const [slug, file] of Object.entries(quotes)) writeFileSync(resolve(QUOTES, `${slug}.json`), JSON.stringify(file) + '\n');
+  console.log('5) 최근 측정 기록 (몇 번 꼽혔는지)');
+  await updateHistory(catalog, OFFLINE);
   const rows = Object.values(quotes).flatMap((f) => Object.values(f.picks).flat());
   console.log(`\n원문 문장: ${rows.length}개 중 ${rows.filter((r) => r.q).length}개를 찾음 (public/quotes)`);
 

@@ -1353,6 +1353,12 @@
       "category": "sun",
       "slug": "유리프-아쿠아-선크림"
     },
+    "16492f61-faeb-49ea-beee-fd62be3716b8": {
+      "id": "16492f61-faeb-49ea-beee-fd62be3716b8",
+      "name": "이니스프리 히알루론 수분 선크림",
+      "category": "sun",
+      "slug": "이니스프리-히알루론-수분-선크림"
+    },
     "178667fe-c41b-49a3-a2dd-84ff1a7e04a4": {
       "id": "178667fe-c41b-49a3-a2dd-84ff1a7e04a4",
       "name": "푸드어홀릭 멀티 선크림",
@@ -2552,12 +2558,6 @@
       "name": "초세컨즈 시카 보습 크림",
       "category": "cream",
       "slug": "초세컨즈-시카-보습-크림"
-    },
-    "482b4141-201f-4304-850e-e4f6bdf3ae72": {
-      "id": "482b4141-201f-4304-850e-e4f6bdf3ae72",
-      "name": "다이소",
-      "category": "sun",
-      "slug": "다이소"
     },
     "5f3f83db-379e-4728-a30b-e26255dc1da7": {
       "id": "5f3f83db-379e-4728-a30b-e26255dc1da7",
@@ -6336,16 +6336,6 @@
           ]
         },
         {
-          "productId": "482b4141-201f-4304-850e-e4f6bdf3ae72",
-          "aiCount": 2,
-          "aiTotal": 6,
-          "mentions4w": 2,
-          "by": [
-            0,
-            4
-          ]
-        },
-        {
           "productId": "9279a28c-629c-4d36-b1ce-d0abf104359a",
           "aiCount": 1,
           "aiTotal": 6,
@@ -6428,6 +6418,15 @@
         },
         {
           "productId": "c88769bc-e3c1-476f-ac58-d1c84a5b529a",
+          "aiCount": 1,
+          "aiTotal": 6,
+          "mentions4w": 3,
+          "by": [
+            5
+          ]
+        },
+        {
+          "productId": "16492f61-faeb-49ea-beee-fd62be3716b8",
           "aiCount": 1,
           "aiTotal": 6,
           "mentions4w": 3,
@@ -8363,6 +8362,10 @@
     "5b5d338b-132c-411a-a1b9-add5f0044689": {
       "rank": 60,
       "previousRank": 61
+    },
+    "16492f61-faeb-49ea-beee-fd62be3716b8": {
+      "rank": 62,
+      "previousRank": 41
     },
     "178667fe-c41b-49a3-a2dd-84ff1a7e04a4": {
       "rank": 63,

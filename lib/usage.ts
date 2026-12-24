@@ -26,6 +26,7 @@ export function addDays(ymd: string, n: number) {
   const t = new Date(utc(ymd) + n * 864e5);
   return fmt(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
 }
+export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / 864e5);
 /** 1월 31일 + 1개월은 2월 마지막 날 */
 export function addMonths(ymd: string, n: number) {
   const [y, m, d] = parseYmd(ymd)!;
@@ -87,10 +88,12 @@ const title = (name: string) => `${name} 권장 사용 기간 끝`;
 const detail = (item: SavedItem, u: Usage) =>
   `${dateText(item.openedAt!)}에 개봉, ${u.months}개월 기준${u.guessed ? ' (참고값, 용기 표시를 먼저 확인하세요)' : ''}. 한 겹에서 만든 일정이에요.`;
 
-/** 하루 종일 일정. 끝나는 날(DTEND)은 포함되지 않으므로 다음 날을 적습니다. */
-export function icsFor(item: SavedItem, u: Usage, now = new Date()) {
+type CalendarEvent = { uid: string; day: string; title: string; detail: string };
+
+/** 하루 종일 일정. 끝나는 날(DTEND)은 포함되지 않으므로 다음 날을 적습니다. alarm은 그날 0시를 기준으로 한 알림 시각입니다. */
+export function eventIcs(e: CalendarEvent & { alarm?: string }, now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]|\.\d{3}/g, '');
-  const uid = `${Array.from(new TextEncoder().encode(item.productId), (b) => b.toString(16).padStart(2, '0')).join('')}-${compact(item.openedAt!)}@genrank-vanity`;
+  const uid = `${Array.from(new TextEncoder().encode(e.uid), (b) => b.toString(16).padStart(2, '0')).join('')}@genrank-vanity`;
   return (
     [
       'BEGIN:VCALENDAR',
@@ -99,12 +102,11 @@ export function icsFor(item: SavedItem, u: Usage, now = new Date()) {
       'BEGIN:VEVENT',
       `UID:${uid}`,
       `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${compact(u.until)}`,
-      `DTEND;VALUE=DATE:${compact(addDays(u.until, 1))}`,
-      `SUMMARY:${esc(title(item.name))}`,
-      `DESCRIPTION:${esc(detail(item, u))}`,
-      // 7일 전 오전 9시. 이미 지난 알림은 넣지 않습니다.
-      ...(u.daysLeft > 7 ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title(item.name))}`, 'TRIGGER:-P6DT15H', 'END:VALARM'] : []),
+      `DTSTART;VALUE=DATE:${compact(e.day)}`,
+      `DTEND;VALUE=DATE:${compact(addDays(e.day, 1))}`,
+      `SUMMARY:${esc(e.title)}`,
+      `DESCRIPTION:${esc(e.detail)}`,
+      ...(e.alarm ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.title)}`, `TRIGGER:${e.alarm}`, 'END:VALARM'] : []),
       'END:VEVENT',
       'END:VCALENDAR',
     ]
@@ -112,7 +114,12 @@ export function icsFor(item: SavedItem, u: Usage, now = new Date()) {
       .join('\r\n') + '\r\n'
   );
 }
-export function googleCalendarUrl(item: SavedItem, u: Usage) {
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: title(item.name), dates: `${compact(u.until)}/${compact(addDays(u.until, 1))}`, details: detail(item, u) });
+export function googleEventUrl(e: Omit<CalendarEvent, 'uid'>) {
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates: `${compact(e.day)}/${compact(addDays(e.day, 1))}`, details: e.detail });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
+
+const untilEvent = (item: SavedItem, u: Usage) => ({ uid: `${item.productId}-${item.openedAt}`, day: u.until, title: title(item.name), detail: detail(item, u) });
+/** 권장 사용 기간이 끝나는 날. 7일 전 오전 9시에 알리고, 이미 지난 알림은 넣지 않습니다. */
+export const icsFor = (item: SavedItem, u: Usage, now = new Date()) => eventIcs({ ...untilEvent(item, u), alarm: u.daysLeft > 7 ? '-P6DT15H' : undefined }, now);
+export const googleCalendarUrl = (item: SavedItem, u: Usage) => googleEventUrl(untilEvent(item, u));

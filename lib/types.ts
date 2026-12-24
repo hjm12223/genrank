@@ -98,6 +98,9 @@ export type CheckLog = {
   week: string;
 };
 
+/** 미뤄 둔 제품. 다시 볼 날(due)이 되면 그때의 데이터로 다시 답합니다. */
+export type Later = CheckLog & { due: string };
+
 /** public/quotes/<질문>.json. 제품마다 꼽은 AI와, 그 답에서 제품을 말한 문장 */
 export type QuoteFile = {
   week: string;
@@ -115,4 +118,21 @@ export type QuoteFile = {
       shared?: boolean;
     }[]
   >;
+};
+
+/** AI ai곳이 꼽은 제품 from개 가운데 다음에 잴 때도 꼽힌 stayed개. ai가 3이면 3곳 이상 */
+export type StayRate = { ai: number; from: number; stayed: number };
+
+/** data/stay.json. 최근 8번의 측정에서 제품이 얼마나 꾸준히 꼽혔는지 (scripts/history.ts) */
+export type Stay = {
+  /** 측정한 주. 오래된 것부터 */
+  weeks: string[];
+  /** 8번 모두 잰 AI */
+  models: string[];
+  /** 한 주 뒤에도 남은 비율 */
+  next: StayRate[];
+  /** 첫 측정에서 마지막 측정까지 남은 비율 */
+  last: StayRate[];
+  /** 질문 → 제품 → 주마다 꼽은 AI (비트). 재지 않은 주는 -1 */
+  products: Record<string, Record<string, number[]>>;
 };

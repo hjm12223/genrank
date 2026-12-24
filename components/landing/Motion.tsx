@@ -1,16 +1,13 @@
 'use client';
 /**
  * 랜딩의 움직이는 부분만 모은 클라이언트 컴포넌트입니다. 나머지는 서버에서 그립니다.
- * 움직임마다 이유가 있습니다: 쓰는 법은 지금 보는 단계, 겹침 장면(./Overlap.tsx)은 실제 비율.
  * '동작 줄이기'를 켠 사용자에게는 모두 멈춘 상태로 보입니다(MotionConfig reducedMotion="user").
  */
 import Image from 'next/image';
-import { MotionConfig, motion, useInView } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hero3D from './Hero3D';
 import type { SavedItem } from '@/lib/types';
-
-const ease = [0.23, 1, 0.32, 1] as const;
 
 export function LandingMotion({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -66,53 +63,5 @@ export function VanityVisual({ saved, chips }: { saved: SavedItem[]; chips: stri
       />
       <Hero3D saved={saved} chips={chips} />
     </div>
-  );
-}
-
-export type Step = { img: string; alt: string; title: string; body: string; extra?: ReactNode };
-
-/** 넓은 화면: 왼쪽 그림이 고정되고, 오른쪽 글을 읽는 단계에 맞춰 다음 그림이 아래에서 덮고 올라옵니다. 휴대폰: 단계마다 그림이 위에 붙습니다. */
-export function StepsScroller({ steps }: { steps: Step[] }) {
-  const [active, setActive] = useState(0);
-  return (
-    <div className="l-steps">
-      <div className="l-steps-pin" aria-hidden>
-        {steps.map((s, i) => (
-          <motion.div
-            key={s.img}
-            className="l-steps-img"
-            initial={false}
-            animate={{ clipPath: i <= active ? 'inset(0% 0% 0% 0%)' : 'inset(100% 0% 0% 0%)', scale: i < active ? 1.06 : 1 }}
-            transition={{ duration: 0.6, ease }}
-          >
-            <Image src={s.img} alt="" width={1000} height={800} sizes="40vw" />
-          </motion.div>
-        ))}
-      </div>
-      <div className="l-steps-text">
-        {steps.map((s, i) => (
-          <StepBlock key={s.img} step={s} onActive={() => setActive(i)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function StepBlock({ step, onActive }: { step: Step; onActive: () => void }) {
-  const ref = useRef<HTMLElement>(null);
-  // 화면 가운데 선에 걸친 단계 하나만 고릅니다 (세 단계가 한 화면에 다 보여도 차례대로 바뀝니다)
-  const inView = useInView(ref, { margin: '-50% 0px -50% 0px' });
-  useEffect(() => {
-    if (inView) onActive();
-  }, [inView, onActive]);
-  return (
-    <article ref={ref} className={`l-step${inView ? ' on' : ''}`}>
-      <div className="l-step-img-m">
-        <Image src={step.img} alt={step.alt} width={1000} height={800} sizes="92vw" />
-      </div>
-      <h3>{step.title}</h3>
-      <p>{step.body}</p>
-      {step.extra}
-    </article>
   );
 }

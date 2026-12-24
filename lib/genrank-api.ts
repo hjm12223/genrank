@@ -1,9 +1,10 @@
 /**
- * GenRank.com API 호출. 이 서비스가 쓰는 세 경로가 모두 여기 있습니다.
+ * GenRank.com API 호출. 이 서비스가 쓰는 네 경로가 모두 여기 있습니다.
  *
  *   GET https://www.genrank.com/api/v2/runs                         측정이 끝난 주
  *   GET https://www.genrank.com/api/v2/categories/{분야}/rankings    분야 순위
  *   GET https://www.genrank.com/api/v2/questions/results            질문별 AI 답변
+ *   GET https://www.genrank.com/api/v2/questions/{질문}/results?week  지난 주의 AI 답변
  *
  * scripts/sync.ts가 불러 data/catalog.json과 public/quotes를 만듭니다.
  * 키(GENRANK_API_KEY)를 쓰므로 서버와 스크립트에서만 부르고, 브라우저 코드에서 import하지 마세요.
@@ -45,6 +46,13 @@ export const getRankings = (category: string, week: string) =>
 /** 질문별 AI 답변. 한 번에 10개까지 */
 export const getQuestionResults = (slugs: string[]) =>
   get<ResultsRes>('https://www.genrank.com/api/v2/questions/results', { slugs: slugs.join(',') });
+
+/** 지난 주의 AI 답변. 그 주에 재지 않은 질문이면 null */
+export const getQuestionWeek = (slug: string, week: string) =>
+  get<ResultsRes['results'][number]>(`https://www.genrank.com/api/v2/questions/${slug}/results`, { week }).catch((e: unknown) => {
+    if (e instanceof Error && e.message.startsWith('404 ')) return null;
+    throw e;
+  });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let lastCall = 0;

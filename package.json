@@ -11,8 +11,9 @@
     "typecheck": "tsc --noEmit",
     "sync": "tsx scripts/sync.ts",
     "sample": "tsx scripts/sample.ts",
+    "harness": "node scripts/harness.mjs",
     "check-key": "node scripts/check-no-key.mjs",
-    "test": "tsx tests/recommend.test.ts && tsx tests/features.test.ts && tsx tests/check.test.ts && tsx tests/usage.test.ts && tsx tests/detail.test.ts && tsx tests/traits.test.ts && tsx tests/benefits.test.ts"
+    "test": "tsx tests/recommend.test.ts && tsx tests/features.test.ts && tsx tests/check.test.ts && tsx tests/usage.test.ts && tsx tests/detail.test.ts && tsx tests/traits.test.ts && tsx tests/benefits.test.ts && tsx tests/later.test.ts && tsx tests/stay.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

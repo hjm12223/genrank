@@ -9,13 +9,17 @@ import rawCatalog from '@/data/catalog.json';
 import { CATEGORIES, categoryLabel, shoppingUrl } from '@/lib/config';
 import { addOwned, checkPurchase, type CheckResult, customItem, isCustom, ownSuggestions, recheck, searchProducts, topProducts, type Candidate } from '@/lib/check';
 import { genrankEntityUrl, genrankQuestionUrl } from '@/lib/genrank-links';
-import { useChecks, useProfile, useSaved } from '@/lib/storage';
+import { dueText } from '@/lib/later';
+import { weeklyBoth } from '@/lib/stay';
+import { useChecks, useLater, useProfile, useSaved } from '@/lib/storage';
 import { todayLocal } from '@/lib/usage';
 import { compareTraits, traitsOf } from '@/lib/traits';
 import type { Catalog, Category, Profile, SavedItem } from '@/lib/types';
 import { weekText } from '@/lib/week';
 import { ProductArt, productTone } from './art/ProductArt';
 import { Opened } from './Opened';
+import { Postpone } from './Postpone';
+import { TogetherRecord } from './Weeks';
 import type { Answer } from './Vanity3D';
 import { Evidence, QuoteList } from './Quotes';
 import { QuoteStatus, useQuotes } from './QuoteStatus';
@@ -34,10 +38,10 @@ type Goal = 'title' | 'search' | 'step' | 'undo';
 type SetSaved = (fn: (prev: SavedItem[]) => SavedItem[]) => void;
 
 /** 첫 화면용: 이 브라우저에 저장된 화장대를 읽어 씁니다. example은 서버에서 그린 완성된 판정입니다. */
-export function HomeChecker({ example }: { example?: ReactNode }) {
+export function HomeChecker({ example, exampleItem }: { example?: ReactNode; exampleItem?: Candidate }) {
   const [profile] = useProfile();
   const [saved, setSaved] = useSaved();
-  return <Checker saved={saved} setSaved={setSaved} profile={profile} example={example} />;
+  return <Checker saved={saved} setSaved={setSaved} profile={profile} example={example} exampleItem={exampleItem} compact />;
 }
 
 /** 판정을 움직임으로 먼저 보여 줍니다: 겹치면 두 제품이 포개지고, 쓰임이 다르면 떨어져 섭니다. */
@@ -144,7 +148,8 @@ function Search({ label, placeholder, category, exclude, onPick, onMissing }: {
   );
 }
 
-export function Checker({ saved, setSaved, profile, initial, example, onAnswer }: { /** 판정이 바뀔 때마다 알립니다 (화장대가 함께 반응). 판정이 없으면 null */ onAnswer?: (a: Answer | null) => void; saved: SavedItem[]; setSaved: SetSaved; profile: Profile | null; initial?: Candidate | null; example?: ReactNode }) {
+export function Checker({ saved, setSaved, profile, initial, example, exampleItem, compact, onAnswer }: { /** 판정이 바뀔 때마다 알립니다 (화장대가 함께 반응). 판정이 없으면 null */ onAnswer?: (a: Answer | null) => void; saved: SavedItem[]; setSaved: SetSaved; profile: Profile | null; initial?: Candidate | null; example?: ReactNode; /** 예시 카드의 살 제품 */ exampleItem?: Candidate; /** 해 볼 제품을 그림 없이 짧게 */ compact?: boolean }) {
+  const [later, setLater] = useLater();
   const [log, setLog] = useChecks();
   const [item, setItem] = useState<Candidate | null>(initial ?? null);
   /** 이 종류를 가지고 있지 않다고 답했는지 */
@@ -170,7 +175,9 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
   const quotes = useQuotes(result?.evidence?.slug, catalog.weekStart);
   const ownQuotes = useQuotes(result?.ownEvidence?.slug, catalog.weekStart);
   const wanted = !!item && saved.some((s) => s.productId === item.productId && s.status === 'want');
-  const history = useMemo(() => recheck(catalog, log, saved, profile, today), [log, saved, profile, today]);
+  const waiting = useMemo(() => recheck(catalog, [...later].sort((a, b) => a.due.localeCompare(b.due)), saved, profile, today), [later, saved, profile, today]);
+  const history = useMemo(() => recheck(catalog, log.filter((l) => !later.some((x) => x.productId === l.productId)), saved, profile, today), [log, later, saved, profile, today]);
+  const dueOf = (id: string) => later.find((l) => l.productId === id);
 
   /** 누른 버튼이 사라져도 길을 잃지 않게, 다음에 볼 곳으로 포커스를 옮기고 화면 밖이면 보이는 곳까지 스크롤합니다. */
   useEffect(() => {
@@ -199,6 +206,14 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
     if (initial && owned.length) remember(initial, saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** 달력 일정의 주소(#check=)로 돌아오면 그 제품을 고른 채 엽니다. */
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.hash.slice(1)).get('check');
+    const p = id ? catalog.products[id] : undefined;
+    if (!p) return;
+    setItem({ productId: p.id, name: p.name, category: p.category });
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
   /** answeredBefore: 지난 기록에서 고르면 '없어요'라고 이미 답한 것으로 봅니다. */
   const pick = ({ productId, name, category }: Candidate, answeredBefore = false) => {
     const x = { productId, name, category };
@@ -224,7 +239,10 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
     setUndo(saved.find((s) => s.productId === id) ?? null);
     setSaved(drop);
     setNone(true);
-    if (item) remember(item, drop(saved));
+    if (item) {
+      remember(item, drop(saved));
+      forget(item.productId);
+    }
     goal.current = 'undo';
   };
   const restore = (x: SavedItem) => {
@@ -243,6 +261,13 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
     setSaved(apply);
     if (item) remember(item, apply(saved));
   };
+  const forget = (id: string) => setLater((prev) => prev.filter((l) => l.productId !== id));
+  /** 다시 볼 날을 저장하고, 살 것에도 담아 둡니다. */
+  const postpone = (due: string) => {
+    if (!item || !verdict) return;
+    setLater((prev) => [{ ...item, verdict, week: catalog.weekStart, due }, ...prev.filter((l) => l.productId !== item.productId)]);
+    if (!isCustom(item.productId)) want();
+  };
   const want = () =>
     item &&
     setSaved((prev) =>
@@ -252,11 +277,42 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
   if (!item)
     return (
       <div className="chk" ref={rootRef}>
+        {waiting.length > 0 && (
+          <div className="chk-history chk-waiting">
+            <h3>미뤄 둔 제품</h3>
+            <ul>
+              {waiting.map(({ entry, now, changed, newWeek }) => {
+                const due = dueOf(entry.productId)!.due;
+                return (
+                  <li key={entry.productId}>
+                    <button onClick={() => pick(entry, true)}>
+                      <span>{entry.name}</span>
+                      <b className={now.verdict}>{now.title}</b>
+                      <small className={due <= today ? 'changed' : ''}>{dueText(due, today)}</small>
+                      <small className={changed ? 'changed' : ''}>
+                        {changed ? '미룰 때와 답이 달라졌어요' : newWeek ? `${weekText}으로 다시 봐도 같은 답이에요` : '미룰 때와 같은 답이에요'}
+                      </small>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         <Search label="뭘 사려고 하세요?" placeholder="제품이나 브랜드 이름" onPick={(x) => pick(x)} onMissing={(c) => pick(customItem(c))} />
         {!example && <p className="chk-sub">가진 제품은 다음 단계에서 물어볼게요. 가입은 필요 없어요.</p>}
-        {history.length === 0 && example}
+        {history.length + waiting.length === 0 && example && (
+          <div className="chk-try">
+            {example}
+            {exampleItem && (
+              <button className="btn" onClick={() => pick(exampleItem)}>
+                이 제품으로 직접 해 보기
+              </button>
+            )}
+          </div>
+        )}
         <p className="chk-sub">이번 주 AI가 많이 꼽은 제품으로 해 보기</p>
-        {example ? (
+        {compact ? (
           <div className="chk-picks">
             {EXAMPLES.map((p) => (
               <button key={p.productId} onClick={() => pick(p)}>
@@ -300,6 +356,7 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
     );
 
   const label = categoryLabel(item.category);
+  const together = result?.evidence?.both != null && result.own ? weeklyBoth(result.evidence.slug, item.productId, result.own.productId) : null;
   const Icon = ICON[result?.verdict ?? 'unsure'];
   return (
     <div className="chk" ref={rootRef}>
@@ -406,9 +463,29 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
             <p className="chk-body">{result.body}</p>
             {result.timing && <p className="chk-timing">{result.timing}</p>}
             <Meet item={item} result={result} />
+            <div className="chk-next">
+              {result.verdict === 'buy' && !isCustom(item.productId) ? (
+                <a className="btn primary" href={shoppingUrl(item.name)} target="_blank" rel="noopener noreferrer">
+                  <ShoppingBagOpen size={18} weight="bold" aria-hidden /> 쇼핑 검색으로 가격 보기
+                </a>
+              ) : result.verdict !== 'buy' ? (
+                <Postpone
+                  key={item.productId}
+                  item={item}
+                  result={result}
+                  today={today}
+                  week={catalog.weekStart}
+                  later={dueOf(item.productId)}
+                  onSave={postpone}
+                  onCancel={() => forget(item.productId)}
+                  onFinish={() => result.own && finish(result.own.productId)}
+                />
+              ) : null}
+            </div>
             {result.evidence && (
               <div className="chk-evidence">
                 <Evidence item={item.name} result={result} />
+                {together && <TogetherRecord weeks={together} />}
                 {result.own && (
                   <Traits a={traitsOf(quotes?.file, item.productId)} b={traitsOf(result.ownEvidence ? ownQuotes?.file : quotes?.file, result.own.productId)} />
                 )}
@@ -444,14 +521,14 @@ export function Checker({ saved, setSaved, profile, initial, example, onAnswer }
                   새것으로 바꿨어요
                 </button>
               )}
-              {!isCustom(item.productId) && !ownedIds.has(item.productId) && (
+              {result.verdict === 'buy' && !isCustom(item.productId) && !ownedIds.has(item.productId) && (
                 <button className="btn" onClick={want} disabled={wanted}>
                   <BagSimple size={18} weight="bold" aria-hidden />
-                  {wanted ? '담아 뒀어요' : result.verdict === 'use' ? '다 쓰면 사게 담아 두기' : '살 것에 담기'}
+                  {wanted ? '담아 뒀어요' : '살 것에 담기'}
                 </button>
               )}
-              {result.verdict !== 'use' && !isCustom(item.productId) && (
-                <a className={`btn ${result.verdict === 'buy' ? 'primary' : ''}`} href={shoppingUrl(item.name)} target="_blank" rel="noopener noreferrer">
+              {result.verdict === 'unsure' && !isCustom(item.productId) && (
+                <a className="btn" href={shoppingUrl(item.name)} target="_blank" rel="noopener noreferrer">
                   <ShoppingBagOpen size={18} weight="bold" aria-hidden /> 쇼핑 검색
                 </a>
               )}

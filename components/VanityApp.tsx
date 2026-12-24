@@ -85,7 +85,7 @@ const weekLabel = (() => {
 /** 데이터에 나온 AI 수 (질문마다 답한 AI 수 중 가장 큰 값) */
 const AI_COUNT = Math.max(0, ...Object.values(catalog.questions).flatMap((q) => q.items.map((i) => i.aiTotal)));
 
-export default function VanityApp({ initialCategory, report }: { initialCategory?: Category; report?: React.ReactNode }) {
+export default function VanityApp({ initialCategory, report, example, exampleItem }: { initialCategory?: Category; report?: React.ReactNode; example?: React.ReactNode; exampleItem?: Candidate }) {
   const [profile, setProfile, profileReady] = useProfile();
   const [saved, setSaved] = useSaved();
   const [category, setCategory] = useState<Category>(initialCategory ?? 'cleansing');
@@ -538,7 +538,7 @@ export default function VanityApp({ initialCategory, report }: { initialCategory
                 <h2 id="panel-heading" ref={headingRef} tabIndex={-1} className="panel-title">
                   사기 전에 확인하기
                 </h2>
-                <Checker key={checking?.productId ?? 'new'} initial={checking} saved={saved} setSaved={setSaved} profile={profile} onAnswer={setAnswer} />
+                <Checker key={checking?.productId ?? 'new'} initial={checking} example={example} exampleItem={exampleItem} saved={saved} setSaved={setSaved} profile={profile} onAnswer={setAnswer} />
               </>
             )}
             {view === 'saved' && (

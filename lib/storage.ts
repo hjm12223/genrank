@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isCategory } from './config';
 import { parseYmd, isMonths } from './usage';
-import type { CheckLog, Help, Profile, SavedItem } from './types';
+import type { CheckLog, Help, Later, Profile, SavedItem } from './types';
 
 /* 저장된 값이 깨졌거나 예전 형식이어도 화면이 멈추지 않게, 잘못된 항목만 버립니다. */
 type Obj = Record<string, unknown>;
@@ -50,6 +50,11 @@ export function parseChecks(x: unknown): CheckLog[] {
   return x
     .filter((l): l is Obj => isItem(l) && (l.verdict === 'use' || l.verdict === 'buy' || l.verdict === 'unsure') && isStr(l.week))
     .map((l) => ({ productId: l.productId, name: l.name, category: l.category, verdict: l.verdict, week: l.week }) as CheckLog);
+}
+
+export function parseLater(x: unknown): Later[] {
+  if (!Array.isArray(x)) return [];
+  return parseChecks(x.filter((l) => isObj(l) && parseYmd(l.due))).map((l) => ({ ...l, due: x.find((y) => isObj(y) && y.productId === l.productId && parseYmd(y.due)).due as string }));
 }
 
 function useStored<T>(key: string, initial: T, parse: (x: unknown) => T) {
@@ -103,6 +108,8 @@ function useStored<T>(key: string, initial: T, parse: (x: unknown) => T) {
 
 const NO_SAVED: SavedItem[] = [];
 const NO_CHECKS: CheckLog[] = [];
+const NO_LATER: Later[] = [];
 export const useProfile = () => useStored<Profile | null>('vanity.profile.v1', null, parseProfile);
 export const useSaved = () => useStored<SavedItem[]>('vanity.saved.v1', NO_SAVED, parseSaved);
 export const useChecks = () => useStored<CheckLog[]>('vanity.checks.v1', NO_CHECKS, parseChecks);
+export const useLater = () => useStored<Later[]>('vanity.later.v1', NO_LATER, parseLater);
