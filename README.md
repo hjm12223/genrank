@@ -6,15 +6,15 @@
 
 | 제출 항목 | 주소 |
 |---|---|
-| 배포 주소 | (배포 후 적기) |
-| GitHub 커밋 | (첫 커밋 후 적기) |
-| 시연 영상 | (공개 후 적기) |
+| 배포 주소 | https://genrank-rosy.vercel.app |
+| GitHub 커밋 | [main의 최신 커밋](https://github.com/hjm12223/genrank/commits/main) |
+| 시연 영상 | (YouTube에 공개한 뒤 적기) |
 
-![첫 화면에서 바로 확인: 가진 선크림과 살 선크림이 같은 질문의 답이라 '있는 것부터 쓰기'](docs/screens/check.png)
+![첫 화면에서 바로 확인: 살 선크림과 가진 선크림이 같은 질문의 답이라 '있는 것부터 쓰기'](docs/screens/check.png)
 
 ![이번 주 발견: 종류마다 겹치는 비율](docs/screens/overlap.png)
 
-![화장대에서 제품을 누르면 확대되고, 성분표와 AI가 한 말이 나옴](docs/screens/vanity-3d.png)
+![제품 상세: 화장대에서 그 제품이 확대되고, 도움이 될 수 있는 고민과 성분이 나옴](docs/screens/vanity-3d.png)
 
 ---
 
